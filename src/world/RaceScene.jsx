@@ -1,3 +1,4 @@
+import { skidmarks } from './skidmarks'
 import { lineGuide } from './navigation'
 import { rearView } from './mirror'
 import React, { useMemo, useRef, useLayoutEffect } from 'react'
@@ -36,11 +37,14 @@ function displayCar(o, a, g, i) {
   o.position.copy(position(a.s, a.x, a.y + 0.001))
   const height = Math.max(0, a.y - ramp(a.s))
   o.contact.position.y = 0.018 - height
-  o.contact.material.opacity = 0.98 / (1 + height * 1.8)
-  o.contact.rotation.x = -Math.PI * 0.5 - (ramp(a.s) ? 0.078 : 0)
+  o.contact.material.opacity = 0.84 / (1 + height * 4.4)
+  o.contact.scale.setScalar(1 + Math.min(height, 3) * 0.28)
+  const floorPitch = ramp(a.s) ? 0.078 : 0
+  o.contact.rotation.x = -Math.PI * 0.5 - floorPitch
   o.tyreShadows.forEach((v, j) => {
     v.visible = !a.airborne
-    v.position.y = a.wheels[j] + 0.018
+    v.position.y = a.wheels[j] + 0.02
+    v.rotation.x = -Math.PI * 0.5 - floorPitch
   })
   o.reverseLight.color.setRGB(a.v < 0 ? 3 : 0.1, a.v < 0 ? 3 : 0.1, a.v < 0 ? 4 : 0.1)
   orientation(a.s, o.quaternion)
@@ -59,10 +63,12 @@ function displayCar(o, a, g, i) {
   if (o.wing && a.id === 1) o.wing.rotation.x = a.brake ? -1.27 : -a.v * 0.0037
   o.disc.emissive.set(0xff2303).multiplyScalar(i ? +a.brake : 2 * g.heat)
   o.stop.color.setRGB(a.brake ? 6 : 1.55, 0.007, 0.021)
-  o.wheels.forEach(({ pivot, spin, front }, j) => {
+  o.wheels.forEach(({ pivot, spin, front, strut }, j) => {
     pivot.rotation.y = front > 0 ? -a.turn : 0
     pivot.position.y = 0.362 + w[j]
     spin.rotation.x = a.spin
+    strut.position.y = 0.385 + w[j]
+    strut.scale.y = T.MathUtils.clamp(1 + (a.heave - w[j]) * 2.4, 0.55, 1.43)
   })
   o.flames.forEach((f) => {
     f.visible = !i && (g.boost || g.shift > 0.052)
@@ -97,7 +103,6 @@ function displayCar(o, a, g, i) {
       o.dashboard.needsUpdate = true
     }
     o.glass.opacity = g.cam === 2 && g.phase !== 'photo' ? 0.12 : 0.864
-    o.paint.clearcoatRoughness = 0.085 + g.fog * 0.27
   }
 }
 export function RaceScene({ game: g, quality, sound, refresh, blur }) {
@@ -124,6 +129,7 @@ export function RaceScene({ game: g, quality, sound, refresh, blur }) {
   )
   const guide = useMemo(() => lineGuide(world.root), [])
   const fx = useMemo(() => particles(world.root), [])
+  const skids = useMemo(() => skidmarks(world.root, world.wet.illuminant), [])
   const composer = useRef(),
     sky = useRef(),
     mirror = useRef(),
@@ -193,6 +199,8 @@ export function RaceScene({ game: g, quality, sound, refresh, blur }) {
       o.rotateX(age * 10)
     })
     sky.current.update(g, time, raw)
+    skids(g, dt, scene.fog)
+    world.halos(g, camera, models)
     mirror.current.update(g, quality)
     if (chrom.current) chrom.current.offset.set(0.00001 + Math.max(0, g.p.v - 60) * 0.000036, 0.00001)
     if (dof.current?.target) dof.current.target.copy(models[0].position)

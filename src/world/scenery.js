@@ -1,3 +1,4 @@
+import { wetRoad, lightHalos } from './wetRoad'
 import { districts } from './districts'
 import * as T from 'three'
 import { sample, position, length, curb, tunnel, bridge, ramp, coneSites } from './track'
@@ -54,6 +55,7 @@ function graphics(name, color, bg, width = 1024) {
 export function makeWorld(tree) {
   const root = new T.Group(),
     items = new Map(),
+    fixtures = [],
     tmp = new T.Object3D()
   let seed = 68
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -70,7 +72,8 @@ export function makeWorld(tree) {
     concrete = paint(0xb7bdcf, 'concrete')
   const pink = unlit(new T.Color(3, 0.014, 0.15)),
     blue = unlit(new T.Color(0.029, 1.52, 3)),
-    light = unlit(new T.Color(2.4, 1.8, 1.5))
+    light = unlit(new T.Color(2.4, 1.8, 1.5)),
+    lantern = unlit(new T.Color(2.4, 1.08, 0.28))
   const steel = paint(0x353942),
     wood = paint(0xffffff, 'wood'),
     leaf = pineMaterial(),
@@ -106,6 +109,19 @@ export function makeWorld(tree) {
     tmp.scale.set(w, h, d)
     tmp.updateMatrix()
     map.get(geo).push(tmp.matrix.clone())
+    if (
+      (mat === light && y > 3 && w < 1.4 && d < 1.3) ||
+      (mat === lantern && y > 3.5 && y < 5) ||
+      ((mat === blue || mat === pink) && (h > 5 || w > 10))
+    ) {
+      const axis = w > 10 ? new T.Vector3(0.5, 0, 0) : new T.Vector3(0, h > 5 ? 0.5 : 0.25, 0)
+      fixtures.push({
+        a: axis.clone().applyMatrix4(tmp.matrix),
+        b: axis.negate().applyMatrix4(tmp.matrix),
+        radius: w > 10 || h > 5 ? 0.1 : 0.28,
+        color: mat.color,
+      })
+    }
   }
   const box = (...args) => add(cube, ...args)
   const n = 1944
@@ -315,7 +331,6 @@ export function makeWorld(tree) {
   }
   const hills = landscape(root, rand)
   // Lakeside shrines. Progressive setbacks and flared eaves define each storey.
-  const lantern = unlit(new T.Color(2.4, 1.08, 0.28))
   for (const [s, side] of [
     [162, -1],
     [476, 1],
@@ -438,5 +453,18 @@ export function makeWorld(tree) {
       inst.instanceMatrix.needsUpdate = true
     }
   }
-  return { root, road, bulbs, cones, cull, hills, trees, grass, leaf, sakura }
+  return {
+    root,
+    road,
+    wet: wetRoad(road, fixtures),
+    halos: lightHalos(root, fixtures),
+    bulbs,
+    cones,
+    cull,
+    hills,
+    trees,
+    grass,
+    leaf,
+    sakura,
+  }
 }

@@ -17,13 +17,21 @@ export function windscreen(car, cab, rubber, metal) {
   const root = new T.Group()
   car.body.add(root)
   const pivots = [-0.57, 0.085]
-  const arms = pivots.map((x) => {
-    const parts = []
-    for (let i = 0; i < 6; i++)
-      parts.push(mesh(root, new T.CylinderGeometry(0.008, 0.009, 1, 6), rubber))
-    parts.push(mesh(root, new T.CylinderGeometry(0.006, 0.011, 1, 6), metal))
-    return parts
-  })
+  const armGeo = new T.BoxGeometry(0.016, 1, 0.014)
+  const bladeGeo = new T.BoxGeometry(0.011, 1, 0.018)
+  const jointGeo = new T.CylinderGeometry(0.022, 0.026, 0.014, 14)
+  const arms = pivots.map(() => ({
+    hinge: mesh(root, jointGeo.clone(), metal),
+    beam: mesh(root, armGeo.clone(), metal),
+    blades: Array.from({ length: 6 }, () => mesh(root, bladeGeo.clone(), rubber)),
+    rails: Array.from({ length: 6 }, () => mesh(root, new T.BoxGeometry(0.016, 1, 0.009), metal)),
+    brackets: Array.from({ length: 3 }, () =>
+      mesh(root, new T.BoxGeometry(0.025, 0.018, 0.026), rubber),
+    ),
+  }))
+  armGeo.dispose()
+  bladeGeo.dispose()
+  jointGeo.dispose()
   const beads = new T.InstancedMesh(
     new T.PlaneGeometry(1, 1),
     new T.MeshBasicMaterial({
@@ -75,14 +83,30 @@ export function windscreen(car, cab, rubber, metal) {
     const amount = T.MathUtils.smoothstep(wet, 0.42, 0.8)
     const angle = 0.035 + amount * 0.842 * (1 - Math.cos(time * 4.76))
     if (angle !== prev)
-      arms.forEach((parts, i) => {
+      arms.forEach(({ hinge, beam, blades, rails, brackets }, i) => {
         const at = (d, k) => glass(pivots[i] + d * Math.cos(angle), 0.046 + d * Math.sin(angle), k)
-        parts.forEach((part, j) => {
-          const start = j === 6 ? at(0, 0.026) : at(0.104 + 0.091 * j, 0.014)
-          const end = j === 6 ? at(0.382, 0.028) : at(0.104 + 0.091 * (j + 1), 0.014)
-          part.position.copy(start).lerp(end, 0.5)
-          part.scale.y = end.distanceTo(start) + 0.002
-          part.quaternion.setFromUnitVectors(up, end.sub(start).normalize())
+        const span = (part, a, b) => {
+          part.position.copy(a).lerp(b, 0.5)
+          part.scale.y = a.distanceTo(b) + 0.002
+          part.quaternion.setFromUnitVectors(up, b.sub(a).normalize())
+        }
+        hinge.position.copy(at(0, 0.022))
+        span(beam, at(0, 0.026), at(0.391, 0.027))
+        blades.forEach((blade, j) => {
+          const a = 0.104 + 0.091 * j,
+            b = a + 0.091
+          span(blade, at(a, 0.012), at(b, 0.012))
+          span(rails[j], at(a, 0.022), at(b, 0.022))
+        })
+        brackets.forEach((part, j) => {
+          const d = 0.193 + j * 0.177
+          part.position.copy(at(d, 0.024))
+          part.quaternion.setFromUnitVectors(
+            up,
+            at(d + 0.02, 0.024)
+              .sub(part.position)
+              .normalize(),
+          )
         })
       })
     beads.visible = inside && amount > 0

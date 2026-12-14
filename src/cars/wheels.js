@@ -1,6 +1,6 @@
 import { tyrePrint } from './finish'
 import * as T from 'three'
-import { mesh, std, batch, vec, panel } from './geometry'
+import { mesh, std, batch, vec, panel, tube } from './geometry'
 const H = Math.PI / 2
 export function wheels(car, model, cheap) {
   const tire = std(0x121318, 0, 0.79),
@@ -10,6 +10,7 @@ export function wheels(car, model, cheap) {
     disc = std(0x85858a, 0.8, 0.42)
   car.disc = disc
   car.wheels = []
+  const springPaint = std([0xbb2637, 0xf0ac20, 0xcf3a30, 0x7160ad][model], 0.45, 0.34)
   const n = cheap ? 24 : 68
   for (let side of [-1, 1])
     for (let front of [-1, 1]) {
@@ -18,7 +19,40 @@ export function wheels(car, model, cheap) {
       pivot.position.set(side * 0.926, 0.362, front * 1.41)
       car.add(pivot)
       pivot.add(spin)
-      car.wheels.push({ pivot, spin, front, side })
+      const strut = new T.Group()
+      car.add(strut)
+      strut.position.set(side * 0.745, 0.385, front * 1.41)
+      if (!cheap) {
+        mesh(strut, new T.CylinderGeometry(0.036, 0.039, 0.22, 14), metal, 0, 0.127, 0)
+        mesh(strut, new T.CylinderGeometry(0.016, 0.016, 0.32, 12), silver, 0, 0.24, 0)
+        for (const y of [0.14, 0.365])
+          mesh(strut, new T.CylinderGeometry(0.066, 0.066, 0.029, 18), silver, 0, y, 0)
+        tube(
+          strut,
+          springPaint,
+          Array.from({ length: 66 }, (_, i) => {
+            const t = i / 65,
+              angle = t * Math.PI * 12
+            return [0.053 * Math.cos(angle), 0.155 + t * 0.202, 0.053 * Math.sin(angle)]
+          }),
+          0.0075,
+        )
+        for (const sign of [-1, 1]) {
+          tube(
+            pivot,
+            metal,
+            [
+              [side * -0.02, -0.029, 0],
+              [side * -0.18, -0.087, sign * 0.15],
+              [side * -0.29, -0.091, sign * 0.193],
+            ],
+            0.024,
+          )
+          mesh(pivot, new T.SphereGeometry(0.044, 12, 8), silver, -side * 0.026, -0.036, sign * 0.062)
+        }
+        batch(strut)
+      }
+      car.wheels.push({ pivot, spin, front, side, strut })
       const ring = (m, r, d, x) => mesh(spin, new T.CylinderGeometry(r, r, d, n), m, x, 0, 0, 0, 0, H)
       const tor = (m, r, d, x) => mesh(spin, new T.TorusGeometry(r, d, 8, n), m, x, 0, 0, 0, H)
       const X = side * 0.144

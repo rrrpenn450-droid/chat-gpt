@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { position, sample, mod, clamp, tunnel } from './track'
+import { position, mod, tunnel } from './track'
 import { glow } from './textures'
 const rand = Math.random
 export function particles(root) {
@@ -38,19 +38,7 @@ export function particles(root) {
     new T.MeshBasicMaterial({ color: new T.Color(3, 1, 0.28) }),
     500,
   )
-  const marks = pool(
-    new T.PlaneGeometry(0.215, 1),
-    new T.MeshBasicMaterial({
-      color: 0x101112,
-      transparent: true,
-      opacity: 0.65,
-      depthWrite: false,
-      side: T.DoubleSide,
-    }),
-    800,
-  )
   let history = [],
-    trails = [],
     last = -1
   function put(o, c) {
     if (o.count >= o.instanceMatrix.count) return
@@ -64,7 +52,7 @@ export function particles(root) {
   }
   const weather = Array.from({ length: 620 }, () => [rand() * 44 - 22, rand() * 17, rand() * 46 - 13])
   return (g, cam, dt, clock) => {
-    for (let o of [petals, rain, haze, sparks, marks]) o.count = 0
+    for (let o of [petals, rain, haze, sparks]) o.count = 0
     let p = g.p,
       t = g.elapsed
     if (g.phase === 'finish' && clock - last > 0.54) {
@@ -101,7 +89,6 @@ export function particles(root) {
               a.gravel ? 0xc7ad87 : 0xe1e7f2,
               1.95,
             )
-            if (slip) trails.push([a.s - 1.42, a.x + side * 0.91, clamp(a.v * dt, 1, 6)])
           }
           if (a.gravel || (g.shake > 0.09 && a === p))
             for (let i = 0; i < 5; i++)
@@ -129,15 +116,7 @@ export function particles(root) {
         put(sparks, color.set(f.tint))
       }
     }
-    trails = trails.slice(-800)
-    for (const [s, x, d] of trails) {
-      tmp.position.copy(position(s, x, 0.035))
-      tmp.quaternion.copy(sample(s).q)
-      tmp.rotateX(-Math.PI / 2)
-      tmp.scale.set(1, d * 1.1, 1)
-      put(marks)
-    }
-    for (const o of [petals, rain, haze, sparks, marks]) {
+    for (const o of [petals, rain, haze, sparks]) {
       o.instanceMatrix.needsUpdate = true
       if (o.instanceColor) o.instanceColor.needsUpdate = true
     }

@@ -25,7 +25,7 @@ export function rearView(car, gl, scene, id) {
     const uv = g.attributes.uv
     for (let i = 0; i < uv.count; i++)
       uv.setXY(i, 0.5 + side * 0.363 + (uv.getX(i) - 0.5) * 0.255, 0.5 + (uv.getY(i) - 0.5) * 0.38)
-    const o = mesh(sideViews, g, glass, side * 1.095, 0.944, 0.51, 0, Math.PI + side * 0.147)
+    const o = mesh(sideViews, g, glass, side * 1.095, 0.944, 0.5, 0, Math.PI + side * 0.08)
     o.scale.set(-0.121, 0.041, 1)
   }
   sideViews.visible = false

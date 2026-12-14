@@ -1,3 +1,4 @@
+import { exteriorHardware, cockpitHardware } from './hardware'
 import { finish } from './finish'
 import { windscreen } from './windscreen'
 import * as T from 'three'
@@ -34,7 +35,7 @@ export function makeCar(model, options, cheap = false) {
     metalness: 0.85,
     clearcoat: 1,
     roughness: 0.12,
-    clearcoatRoughness: 0.085,
+    clearcoatRoughness: 0.05,
     side: T.DoubleSide,
     envMapIntensity: 1.55,
   }))
@@ -290,7 +291,6 @@ export function makeCar(model, options, cheap = false) {
     )
     ball(black, 0.151, 0.06, 0.083, s * 1.095, 0.94, 0.611)
     ball(paint, 0.152, 0.054, 0.084, s * 1.095, 0.963, 0.614)
-    ball(silver, 0.126, 0.043, 0.018, s * 1.095, 0.944, 0.538)
     // Wide arches with a rolled outer lip and fasteners
     for (const z of [-1.41, 1.41]) {
       const arc = Array.from({ length: 33 }, (_, i) => {
@@ -554,7 +554,6 @@ export function makeCar(model, options, cheap = false) {
     }),
   )
   box(carbon, 1.876, 0.195, 0.336, 0, 0.214, -2.223)
-  for (let i = -3; i <= 3; i++) box(black, 0.025, 0.138, 0.419, i * 0.159, 0.138, -2.204, -0.145)
   const plateMat = new T.MeshBasicMaterial({
     map: decal(
       'name',
@@ -684,7 +683,7 @@ export function makeCar(model, options, cheap = false) {
     rear,
   })
   if (!cheap) {
-    cockpit(car, box, ball, line, black, dark, paint)
+    cockpit(car, model, box, ball, line, black, dark, paint, silver, carbon)
     // Machined grille surround, sill endplates, splitters and red tow eye.
     const warm = std(0xd4b478, 0.78, 0.27)
     for (let s of signs) {
@@ -735,11 +734,6 @@ export function makeCar(model, options, cheap = false) {
         0.011,
         true,
       )
-      for (let i = 0; i < 3; i++) {
-        const x = 0.295 + i * 0.062
-        box(carbon, 0.013, 0.105, 0.171, s * x, 0.198, -2.36, -0.185)
-        box(warm, 0.014, 0.012, 0.162, s * x, 0.147, -2.373, -0.185)
-      }
       for (let i = 0; i < 8; i++) {
         const x = 0.3 + i * 0.079
         ball(silver, 0.006, 0.006, 0.006, s * x, 0.177, 2.416 - 0.044 * x)
@@ -764,6 +758,7 @@ export function makeCar(model, options, cheap = false) {
     mesh(body, new T.TorusGeometry(0.042, 0.009, 9, 28), red, -0.353, 0.292, 2.412)
     box(red, 0.02, 0.025, 0.077, -0.353, 0.333, 2.391)
   }
+  exteriorHardware(body, model, !cheap, { paint, carbon, black, silver })
   batch(body)
   shapeShell(body, model)
   finish(car, model, options.livery ?? 1)
@@ -771,36 +766,58 @@ export function makeCar(model, options, cheap = false) {
   body.add(...car.flames)
   car.flames.forEach((f) => (f.visible = false))
   wheels(car, model, cheap)
-  const shadowMat = new T.MeshBasicMaterial({
-    map: decal(
-      'contact',
-      (c, w, h) => {
-        c.filter = 'blur(19px)'
-        c.fillStyle = 'black'
-        c.fillRect(74, 38, 364, 182)
-      },
-      512,
-      256,
-    ),
-    transparent: true,
-    opacity: 0.95,
-    depthWrite: false,
-  })
-  car.contact = mesh(car, new T.PlaneGeometry(6.97, 3.14), shadowMat, 0, 0.014, 0, -H, 0, H)
-  car.tyreShadows = car.wheels.map(({ pivot }) =>
-    mesh(
+  const shadow = (key, w, h, opacity) =>
+    new T.MeshBasicMaterial({
+      map: decal(
+        key,
+        (c, width, height) => {
+          c.translate(width / 2, height / 2)
+          c.scale(width / 2, height / 2)
+          const fade = c.createRadialGradient(0, 0, 0, 0, 0, 1)
+          fade.addColorStop(0, '#06070b')
+          fade.addColorStop(0.44, '#06070bef')
+          fade.addColorStop(0.72, '#06070b80')
+          fade.addColorStop(1, '#06070b00')
+          c.fillStyle = fade
+          c.fillRect(-1, -1, 2, 2)
+        },
+        w,
+        h,
+      ),
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
+    })
+  car.contact = mesh(
+    car,
+    new T.PlaneGeometry(3.55, 6.05),
+    shadow('chassis-ao', 128, 256, 0.84),
+    0,
+    0.012,
+    0,
+    -H,
+  )
+  car.contact.renderOrder = 2
+  const tyres = shadow('tyre-ao', 64, 64, 0.89)
+  car.tyreShadows = car.wheels.map(({ pivot }) => {
+    const o = mesh(
       car,
-      new T.PlaneGeometry(0.68, 0.77),
-      shadowMat,
+      new T.PlaneGeometry(0.58, 0.8),
+      tyres,
       pivot.position.x,
-      0.019,
+      0.021,
       pivot.position.z,
       -H,
-    ),
-  )
+    )
+    o.renderOrder = 2
+    return o
+  })
   return car
 }
-function cockpit(car, box, ball, line, black, dark, paint) {
+function cockpit(car, model, box, ball, line, black, dark, paint, silver, carbon) {
   const dashboard = canvas(384, 144, (c) => c.fillRect(0, 0, 384, 144))
   const display = new T.MeshBasicMaterial({ map: dashboard })
   mesh(car.body, new T.PlaneGeometry(0.325, 0.125), display, 0.396, 0.841, 0.34, 0, Math.PI)
@@ -818,5 +835,6 @@ function cockpit(car, box, ball, line, black, dark, paint) {
   const wheel = (car.steering = new T.Group())
   wheel.position.set(0.4, 0.846, 0.145)
   car.body.add(wheel)
+  cockpitHardware(car.body, wheel, model, { black, dark, silver, carbon })
   driver(car, wheel, black, dark, paint)
 }

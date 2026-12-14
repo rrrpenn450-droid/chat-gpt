@@ -54,6 +54,7 @@ export function climate(scene, gl, cam, img, world, models, quality) {
       scene.add(sun.target)
     }
   }
+  world.wet.install(csm)
   const solar = sun.position.clone()
   const pm = new T.PMREMGenerator(gl),
     cube = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }),
@@ -115,6 +116,7 @@ export function climate(scene, gl, cam, img, world, models, quality) {
       .lerp(mist, fog * (1 - tunnelDim))
     scene.fog.density = 0.00196 + wet * 0.0011 + fog * 0.0114
     world.hills(g, cam, scene.fog.color)
+    world.wet.update(g, cam, models)
     hemi.intensity = 1.65 - 0.8 * k + flash * 3.5
     hemi.color.set(0xfff6f7).lerp(cold, k)
     sun.intensity = 3.65 * (1 - 0.78 * k - 0.76 * fog * (1 - k))
