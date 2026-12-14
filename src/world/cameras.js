@@ -39,8 +39,14 @@ export function cameraView(cam, g, car, dt) {
     )
     cam.quaternion.copy(car.quaternion).multiply(car.body.quaternion)
     cam.rotateY(Math.PI)
-    cam.rotateX(-0.055)
-    fov = (g.cam === 1 ? 67 : 79) + p.v * 0.111
+    cam.rotateX(g.cam === 2 ? -0.092 : -0.055)
+    if (g.cam === 2) {
+      cam.rotateY(-p.turn * 0.075)
+      cam.rotateZ(-p.roll * 0.47)
+      cam.translateZ(clamp(p.ax * 0.00125, -0.026, 0.018))
+      cam.translateY(0.0019 * Math.sin(g.elapsed * 2.35))
+    }
+    fov = (g.cam === 1 ? 67 : 74) + p.v * 0.079
   } else {
     const rear = 7.65 + Math.max(0, 1 - cam.aspect) * 4.3 + p.v * 0.021 + (g.boost ? 0.8 : 0),
       x = p.x - p.yaw * 3.8

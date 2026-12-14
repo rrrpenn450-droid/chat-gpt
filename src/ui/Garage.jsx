@@ -53,6 +53,8 @@ export function Modal({ title, close, children, side = false }) {
   )
 }
 export function SettingsPanel({
+  preferences,
+  adjust,
   quality,
   setQuality,
   sound,
@@ -87,6 +89,47 @@ export function SettingsPanel({
       <div className="choices">
         {['С помощью', 'Без помощи'].map((v, i) => (
           <button key={i} className={assist === !i ? 'on' : ''} onClick={() => setAssist(!i)}>
+            {v}
+          </button>
+        ))}
+      </div>
+      {assist && (
+        <label className="controlSetting">
+          <input
+            type="checkbox"
+            checked={preferences.cornerAssist}
+            onChange={(e) => adjust('cornerAssist', e.target.checked)}
+          />
+          Замедляться перед поворотами
+        </label>
+      )}
+      <label className="controlSetting">
+        <input
+          type="checkbox"
+          checked={preferences.showLine}
+          onChange={(e) => adjust('showLine', e.target.checked)}
+        />
+        Траектория на трассе (L)
+      </label>
+      <label className="slider">
+        Чувствительность руля<strong>{Math.round(preferences.sensitivity * 100)}%</strong>
+        <input
+          type="range"
+          min="60"
+          max="140"
+          step="5"
+          value={Math.round(preferences.sensitivity * 100)}
+          onChange={(e) => adjust('sensitivity', +e.target.value / 100)}
+        />
+      </label>
+      <h4>Вид из салона</h4>
+      <div className="choices">
+        {['Без перчаток', 'Гоночные перчатки'].map((v, i) => (
+          <button
+            key={i}
+            className={preferences.gloves === !!i ? 'on' : ''}
+            onClick={() => adjust('gloves', !!i)}
+          >
             {v}
           </button>
         ))}
@@ -278,6 +321,18 @@ export function Garage(props) {
                   value={opt.color}
                   onChange={(e) => update({ color: e.target.value })}
                 />
+              </div>
+              <h4>Ливрея</h4>
+              <div className="choices">
+                {['Без полос', 'Клуб', 'Кольцо'].map((v, i) => (
+                  <button
+                    key={i}
+                    className={(opt.livery ?? 1) === i ? 'on' : ''}
+                    onClick={() => update({ livery: i })}
+                  >
+                    {v}
+                  </button>
+                ))}
               </div>
               <h4>Покрытие</h4>
               <div className="choices">

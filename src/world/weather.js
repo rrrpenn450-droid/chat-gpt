@@ -33,7 +33,28 @@ export function climate(scene, gl, cam, img, world, models, quality) {
       if (o.material?.isMeshStandardMaterial || o.material?.isMeshLambertMaterial) mats.add(o.material)
     })
     mats.forEach((m) => csm.setupMaterial(m))
-  } else scene.add(sun)
+  } else {
+    scene.add(sun)
+    if (quality === 1) {
+      gl.shadowMap.enabled = true
+      gl.shadowMap.type = T.PCFSoftShadowMap
+      sun.castShadow = true
+      sun.shadow.mapSize.set(1024, 1024)
+      Object.assign(sun.shadow.camera, {
+        left: -42,
+        right: 42,
+        top: 42,
+        bottom: -42,
+        near: 1,
+        far: 240,
+      })
+      sun.shadow.camera.updateProjectionMatrix()
+      sun.shadow.bias = -0.00032
+      sun.shadow.normalBias = 0.018
+      scene.add(sun.target)
+    }
+  }
+  const solar = sun.position.clone()
   const pm = new T.PMREMGenerator(gl),
     cube = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }),
     probe = new T.CubeCamera(0.23, 3350, cube)
@@ -107,6 +128,10 @@ export function climate(scene, gl, cam, img, world, models, quality) {
     }
     world.road.roughness = 0.95 - g.wet * 0.59 - fog * 0.27
     world.road.metalness = 0.18 + g.wet * 0.26
+    if (sun.castShadow) {
+      sun.target.position.copy(position(g.p.s + 19))
+      sun.position.copy(sun.target.position).add(solar)
+    }
     scene.environmentIntensity = 1.09 - 0.16 * k
     spot.position.copy(p.localToWorld(new T.Vector3(0, 0.762, 2.4)))
     spot.target.position.copy(p.localToWorld(new T.Vector3(0, -0.8, 24)))
@@ -116,10 +141,16 @@ export function climate(scene, gl, cam, img, world, models, quality) {
       frames = 0
       probe.position.copy(p.position)
       probe.position.y += 1.36
-      const clear = gl.autoClear
-      gl.autoClear = true
-      probe.update(gl, scene)
-      gl.autoClear = clear
+      const clear = gl.autoClear,
+        shadows = gl.shadowMap.autoUpdate
+      try {
+        gl.shadowMap.autoUpdate = false
+        gl.autoClear = true
+        probe.update(gl, scene)
+      } finally {
+        gl.autoClear = clear
+        gl.shadowMap.autoUpdate = shadows
+      }
       let next = pm.fromCubemap(cube.texture)
       scene.environment = next.texture
       env.dispose()
@@ -132,6 +163,8 @@ export function climate(scene, gl, cam, img, world, models, quality) {
       scene.environment = null
       scene.fog = null
       scene.remove(hemi, sun, spot, spot.target, sky, lightPool, pool2)
+      scene.remove(sun.target)
+      sun.shadow.dispose()
       sky.geometry.dispose()
       sky.material.dispose()
       env.dispose()

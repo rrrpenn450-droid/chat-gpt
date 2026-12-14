@@ -29,6 +29,17 @@ function loadSetup() {
   } catch {}
   return defaults()
 }
+function loadControls() {
+  const prefs = { sensitivity: 1, cornerAssist: true, gloves: false, showLine: false, assist: true }
+  try {
+    const saved = JSON.parse(localStorage.getItem('fuji.controls'))
+    for (const key of ['cornerAssist', 'gloves', 'showLine', 'assist'])
+      if (typeof saved?.[key] === 'boolean') prefs[key] = saved[key]
+    if (Number.isFinite(saved?.sensitivity))
+      prefs.sensitivity = T.MathUtils.clamp(saved.sensitivity, 0.6, 1.4)
+  } catch {}
+  return prefs
+}
 function App() {
   const [id, setId] = useState(0),
     [config, set] = useState(loadSetup),
@@ -42,11 +53,18 @@ function App() {
     levelState(v)
     if (game) game.level = v
   }
-  const [assist, assistState] = useState(true)
-  const setAssist = (v) => {
-    assistState(v)
-    if (game) game.assist = v
+  const [preferences, changePreferences] = useState(loadControls)
+  useEffect(() => {
+    try {
+      localStorage.setItem('fuji.controls', JSON.stringify(preferences))
+    } catch {}
+  }, [preferences])
+  const adjust = (key, value) => {
+    changePreferences((p) => ({ ...p, [key]: value }))
+    if (game) game[key] = value
   }
+  const assist = preferences.assist
+  const setAssist = (v) => adjust('assist', v)
   const rotation = useRef({ angle: 0 })
   const select = (i) => {
     setId((i + 4) % 4)
@@ -67,8 +85,8 @@ function App() {
   const start = () => {
     if (sound) engine.start()
     const g = createGame(id, config[id], weatherId)
+    Object.assign(g, preferences)
     g.level = level
-    g.assist = assist
     g.uid = performance.now()
     play(g)
   }
@@ -102,6 +120,7 @@ function App() {
         weather(g.weather)
       }
       if (code === 'KeyC') g.cam = (g.cam + 1) % 4
+      if (code === 'KeyL') adjust('showLine', !g.showLine)
       if (code === 'KeyM') g.wideMap = !g.wideMap
       if (code === 'KeyR') recover(g)
     }
@@ -120,6 +139,7 @@ function App() {
     const up = (e) => (game.keys[e.code] = false)
     const blur = () => {
       game.keys = {}
+      game.axis = 0
       if (['race', 'count'].includes(game.phase)) action('Escape')
     }
     window.addEventListener('keydown', down)
@@ -146,6 +166,8 @@ function App() {
   })
   const photo = game?.phase === 'photo'
   const props = {
+    preferences,
+    adjust,
     level,
     setLevel,
     assist,

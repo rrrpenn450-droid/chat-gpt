@@ -1,3 +1,4 @@
+import { finish } from './finish'
 import { windscreen } from './windscreen'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -8,7 +9,8 @@ import { wheels } from './wheels'
 import { surface, decal, canvas } from '../world/textures'
 const H = Math.PI / 2,
   signs = [-1, 1]
-export function paintCar(car, { color, paint }) {
+export function paintCar(car, { color, paint, livery = 1 }) {
+  car.setLivery?.(livery)
   const m = car.paint
   m.color.set(color)
   m.roughness = [0.148, 0.204, 0.16, 0.68][paint]
@@ -46,6 +48,24 @@ export function makeCar(model, options, cheap = false) {
       metalness: 0.56,
       side: T.DoubleSide,
     })
+  if (!cheap) {
+    const flakes = decal(
+      'flake',
+      (c, w, h) => {
+        const im = c.createImageData(w, h)
+        for (let i = 0; i < w * h; i++) {
+          im.data.set([128 + Math.random() * 52 - 26, 128 + Math.random() * 52 - 26, 255, 255], i * 4)
+        }
+        c.putImageData(im, 0, 0)
+      },
+      256,
+      256,
+    )
+    flakes.colorSpace = T.NoColorSpace
+    flakes.repeat.set(8, 6)
+    paint.normalMap = flakes
+    paint.normalScale.set(0.115, 0.115)
+  }
   const glass = (car.glass = std(0x102039, 0.48, 0.085))
   glass.transparent = true
   glass.opacity = cheap ? 1 : 0.886
@@ -97,7 +117,7 @@ export function makeCar(model, options, cheap = false) {
   ]
   const profile = new T.CatmullRomCurve3(stations.map((a) => vec(...a.slice(0, 3)))),
     crown = new T.CatmullRomCurve3(stations.map((a) => vec(a[0], a[3], 0)))
-  const count = cheap ? 60 : 160
+  const count = cheap ? 72 : 202
   const rows = []
   for (let i = 0; i <= count; i++) {
     const { x: z, y: w, z: h } = curve(profile, i / count),
@@ -106,17 +126,17 @@ export function makeCar(model, options, cheap = false) {
       cut = d < 0.415 ? 0.357 + Math.sqrt(0.415 ** 2 - d ** 2) : 0.126
     const half = [
       [0, mid],
-      [0.36, mid - 0.005],
-      [0.49, mid - 0.012],
-      [0.57, mid - 0.024],
+      [0.36, mid - 0.009],
+      [0.49, mid - 0.019],
+      [0.57, mid - 0.03],
       [0.63, mid - 0.021],
       [0.713 * w, mid * 0.34 + h * 0.66 - 0.012],
       [0.765 * w, h - 0.005],
-      [0.84 * w, h + 0.005],
-      [0.89 * w, h],
-      [0.94 * w, h - 0.012],
-      [0.966 * w, h - 0.025],
-      [0.994 * w, h - 0.052],
+      [0.84 * w, h + 0.012],
+      [0.89 * w, h - 0.002],
+      [0.94 * w, h - 0.021],
+      [0.966 * w, h - 0.037],
+      [0.994 * w, h - 0.072],
       [w, Math.max(cut, h - 0.117)],
       [w - 0.01, Math.max(cut, h - 0.166)],
       [w - 0.022, Math.max(cut, 0.558)],
@@ -198,6 +218,40 @@ export function makeCar(model, options, cheap = false) {
   loft(body, glass, cab, cheap ? 2 : 6, 0, 2)
   loft(body, hyper ? carbon : paint, cab, cheap ? 2 : 6, 2, 5)
   loft(body, glass, cab, cheap ? 2 : 6, 5, 7)
+  if (!cheap) {
+    const trim = std(0x282832, 0.02, 0.92)
+    trim.emissive.set(0x11131b)
+    loft(
+      body,
+      trim,
+      cab.map((row) => row.map(([x, y, z]) => [x * 0.99, y - 0.012, z])),
+      6,
+      2,
+      5,
+    )
+    line(
+      trim,
+      cab[2].map(([x, y, z]) => [x * 0.99, y - 0.015, z - 0.006]),
+      0.008,
+      true,
+    )
+    line(
+      dark,
+      cab[2].map(([x, y, z]) => [x * 0.99, y - 0.019, z - 0.012]),
+      0.0028,
+      true,
+    )
+    for (let s of signs)
+      line(
+        black,
+        cab.slice(0, 4).map((row) => {
+          const [x, y, z] = row[s > 0 ? 18 : 0]
+          return [x * 0.985, y - 0.011, z - 0.008]
+        }),
+        0.031,
+        true,
+      )
+  }
   for (const i of [0, 2, 5, 7]) line(black, cab[i], 0.016)
   for (const s of signs) {
     const edge = cab.map((row) => row[s > 0 ? 18 : 0])
@@ -236,7 +290,7 @@ export function makeCar(model, options, cheap = false) {
     )
     ball(black, 0.151, 0.06, 0.083, s * 1.095, 0.94, 0.611)
     ball(paint, 0.152, 0.054, 0.084, s * 1.095, 0.963, 0.614)
-    ball(silver, 0.117, 0.037, 0.014, s * 1.095, 0.944, 0.544)
+    ball(silver, 0.126, 0.043, 0.018, s * 1.095, 0.944, 0.538)
     // Wide arches with a rolled outer lip and fasteners
     for (const z of [-1.41, 1.41]) {
       const arc = Array.from({ length: 33 }, (_, i) => {
@@ -629,9 +683,90 @@ export function makeCar(model, options, cheap = false) {
     nose,
     rear,
   })
-  if (!cheap) cockpit(car, box, ball, line, black, dark, paint)
+  if (!cheap) {
+    cockpit(car, box, ball, line, black, dark, paint)
+    // Machined grille surround, sill endplates, splitters and red tow eye.
+    const warm = std(0xd4b478, 0.78, 0.27)
+    for (let s of signs) {
+      for (let i = 0; i < 6; i++)
+        box(dark, 0.126, 0.014, 0.028, s * 0.784, 0.226 + i * 0.032, 2.371, 0.17, -s * 0.075)
+      line(
+        silver,
+        [
+          [s * 0.934, 0.317, 2.24],
+          [s * 0.888, 0.218, 2.35],
+          [s * 0.844, 0.188, 2.38],
+          [s * 0.653, 0.182, 2.39],
+          [s * 0.59, 0.214, 2.38],
+        ],
+        0.005,
+        true,
+      )
+      line(
+        warm,
+        [
+          [s * 1.059, 0.133, -0.925],
+          [s * 1.064, 0.122, -0.86],
+          [s * 1.053, 0.122, 0.69],
+          [s * 1.064, 0.156, 0.906],
+        ],
+        0.004,
+        true,
+      )
+      line(
+        silver,
+        [
+          [s * 0.875, 0.827, 0.668],
+          [s * 0.836, 0.831, 0.348],
+          [s * 0.853, 0.836, -0.335],
+          [s * 0.89, 0.84, -0.91],
+        ],
+        0.005,
+        true,
+      )
+      line(
+        black,
+        [
+          [s * 0.873, 0.827, 0.683],
+          [s * 0.846, 0.824, 0.347],
+          [s * 0.863, 0.825, -0.335],
+          [s * 0.891, 0.829, -0.91],
+        ],
+        0.011,
+        true,
+      )
+      for (let i = 0; i < 3; i++) {
+        const x = 0.295 + i * 0.062
+        box(carbon, 0.013, 0.105, 0.171, s * x, 0.198, -2.36, -0.185)
+        box(warm, 0.014, 0.012, 0.162, s * x, 0.147, -2.373, -0.185)
+      }
+      for (let i = 0; i < 8; i++) {
+        const x = 0.3 + i * 0.079
+        ball(silver, 0.006, 0.006, 0.006, s * x, 0.177, 2.416 - 0.044 * x)
+      }
+      if (model !== 1) {
+        for (let i = 0; i < 4; i++) {
+          const z = 1.258 + i * 0.087
+          line(
+            carbon,
+            [
+              [s * 0.775, 0.861, z],
+              [s * 0.842, 0.866, z + 0.006],
+              [s * 0.906, 0.863, z + 0.036],
+            ],
+            0.01,
+            true,
+          )
+        }
+      }
+    }
+    const red = std(0xc41324, 0.55, 0.31)
+    mesh(body, new T.TorusGeometry(0.042, 0.009, 9, 28), red, -0.353, 0.292, 2.412)
+    box(red, 0.02, 0.025, 0.077, -0.353, 0.333, 2.391)
+  }
   batch(body)
   shapeShell(body, model)
+  finish(car, model, options.livery ?? 1)
   if (!cheap) windscreen(car, cab, black, dark)
   body.add(...car.flames)
   car.flames.forEach((f) => (f.visible = false))

@@ -1,3 +1,4 @@
+import { districts } from './districts'
 import * as T from 'three'
 import { sample, position, length, curb, tunnel, bridge, ramp, coneSites } from './track'
 import { landscape } from './landscape'
@@ -107,7 +108,7 @@ export function makeWorld(tree) {
     map.get(geo).push(tmp.matrix.clone())
   }
   const box = (...args) => add(cube, ...args)
-  const n = 1452
+  const n = 1944
   strip(
     root,
     road,
@@ -236,6 +237,7 @@ export function makeWorld(tree) {
         continue
       }
       box(grass, s, X(14.86), -2.37, 9.3, 4.5, d + 3)
+      if (s > 2330 && s < (side < 0 ? 2509 : 2592)) continue
       if ((s > 460 && s < 796 && side < 0) || (s > 2450 && s < 2740 && side > 0)) continue
       let cut = (side > 0 && s > 330 && s < 1850) || (side < 0 && s > 1930 && s < 2340)
       if (cut) {
@@ -274,9 +276,10 @@ export function makeWorld(tree) {
       }
       const k = sample(s).k
       if (Math.abs(k) > 0.008 && k * side < 0 && i % 6 === 0) {
+        box(steel, s, X(10.21), 1.32, 0.11, 1.02, 0.11)
         add(plane, chevron, s, X(10.18), 1.92, 2.57, 1.36, 1, side < 0 ? PI - 0.71 : 0.71)
       }
-      if (i % 24 === 0) {
+      if (i % 24 === 0 && Math.abs(k) < 0.008) {
         box(pink, s, X(10.33), 3, 0.085, 6, 0.085)
         add(plane, banner, s, X(10.31), 4, 4.7, 1.18, 1, PI / 2, -PI / 2)
       }
@@ -362,6 +365,7 @@ export function makeWorld(tree) {
     box(steel, s, 0, 11.74, 16.9, 0.29, 1.237)
   }
   for (let i = 0; i < 12; i++) {
+    if (i === 8 || i === 9 || i === 10) continue
     let s = (i * length) / 12
     for (let side of [-1, 1]) {
       box(steel, s, side * 9.812, 4, 0.853, 8.1, 1.26)
@@ -371,13 +375,31 @@ export function makeWorld(tree) {
     add(plane, i % 2 ? check : banner, s - 0.67, 0, 7.96, 12.46, 1.94, 1, PI)
     box(i % 2 ? blue : pink, s - 0.662, 0, 6.916, 19, 0.097, 0.139)
   }
+  districts(root, {
+    box,
+    add,
+    plane,
+    roof,
+    cylinder,
+    steel,
+    wood,
+    concrete,
+    lantern,
+    blue,
+    pink,
+    light,
+    graphics,
+  })
   const groups = []
   for (let [mat, geos] of items)
     for (let [geo, models] of geos) {
       const inst = new T.InstancedMesh(geo, mat, models.length)
       models.forEach((m, i) => inst.setMatrixAt(i, m))
       if (models.length > 18) {
-        groups.push({ inst, models })
+        // The intersecting canopy cards stay visible past this distance. Only
+        // detailed individual limbs and flower clusters need the shorter range.
+        const near = mat === trees.blossom || mat === trees.bark
+        groups.push({ inst, models, near })
         inst.frustumCulled = false
         inst.instanceMatrix.setUsage(T.DynamicDrawUsage)
       }
@@ -405,13 +427,13 @@ export function makeWorld(tree) {
     if (prev === quality && last.distanceToSquared(camera) < 100) return
     prev = quality
     last.copy(camera)
-    for (const { inst, models } of groups) {
+    for (const { inst, models, near } of groups) {
+      const distance2 = (near ? [68, 128, 210] : [210, 360, 540])[quality] ** 2
       inst.count = 0
       for (const m of models) {
         const x = m.elements[12] - camera.x,
           z = m.elements[14] - camera.z
-        if (x * x + z * z < [210, 360, 540][quality] ** 2 || m.getMaxScaleOnAxis() > 100)
-          inst.setMatrixAt(inst.count++, m)
+        if (x * x + z * z < distance2 || m.getMaxScaleOnAxis() > 100) inst.setMatrixAt(inst.count++, m)
       }
       inst.instanceMatrix.needsUpdate = true
     }

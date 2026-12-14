@@ -4,6 +4,18 @@ import { autos } from '../cars/specs.js'
 const approach = (x, target, d) => x + clamp(target - x, -d, d)
 const { abs, sin, cos, atan2 } = Math
 
+// A conservative speed profile for the assisted braking option. Preview the actual
+// radius at our lateral offset. Limit acceleration instead of changing velocity.
+function speedLimit(p, car, mu) {
+  let squared = 1e6
+  for (let d = 0; d <= 280; d += 4) {
+    const k = sample(p.s + d).k
+    const curve = Math.abs(k) / (1 - k * p.x)
+    const corner = (mu * (15.9 + Math.min(1.8, p.v * 0.039))) / (curve + 0.00018)
+    squared = Math.min(squared, corner + Math.max(0, d - p.v * 0.175) * car.brake * mu * 1.24)
+  }
+  return Math.sqrt(squared)
+}
 // Driver advisory only. Convert the sharpest relevant turn to an entry speed
 // and compare stopping distance with remaining road, allowing for reaction time.
 export function brakingHint(g) {
@@ -49,9 +61,12 @@ export function drive(g, dt) {
     a = autos[g.id],
     t = sample(p.s)
   const [, boost, down, ratio] = g.options.tune
-  const steer = Number(!!(k.KeyD || k.ArrowRight)) - Number(!!(k.KeyA || k.ArrowLeft))
-  const up = !!(k.KeyW || k.ArrowUp),
-    back = !!(k.KeyS || k.ArrowDown)
+  const keyAxis = Number(!!(k.KeyD || k.ArrowRight)) - Number(!!(k.KeyA || k.ArrowLeft))
+  const steer = keyAxis || g.axis || 0
+  const gas = k.KeyW || k.ArrowUp ? 1 : g.throttle || 0,
+    stop = k.KeyS || k.ArrowDown ? 1 : g.pedal || 0
+  const up = gas > 0.04,
+    back = stop > 0.04
   const speed = abs(p.v),
     dir = p.v < 0 ? -1 : 1,
     forward = p.v >= 0
@@ -68,7 +83,7 @@ export function drive(g, dt) {
     !k.Space
   )
   g.nitro = clamp(g.nitro + dt * (g.boost ? -0.19 : 0.033), 0, 1)
-  g.steer = approach(g.steer, steer, dt * (steer === 0 ? 6.6 : g.steer * steer < 0 ? 7 : 4.25))
+  g.steer = approach(g.steer, steer, dt * (steer === 0 ? 7.7 : g.steer * steer < 0 ? 9.5 : 5.85))
   const top = (a.top / 3.6) * (1 + (ratio - 50) * 0.002 - (down - 50) * 0.001)
   const thrust =
     a.acc * (1 + (boost - 50) * 0.004 - (ratio - 50) * 0.003) * clamp(1 - (0.84 * speed) / top, 0.13, 1)
@@ -81,8 +96,31 @@ export function drive(g, dt) {
   const gripAvg = (gripF + gripR) * 0.5
   p.gravel = p.roadGrip.includes(0.51)
   const sliding = k.Space && speed > 5
-  const braking = p.brake ? a.brake * gripAvg : k.Space ? 11 : 0
-  const motor = reversing ? -7.3 : up && !p.brake ? (g.shift > 0 ? 0 : thrust) + (g.boost ? 10 : 0) : 0
+  const surface = a.grip * (1 - 0.28 * g.wet - 0.055 * g.fog - 0.089 * g.snow)
+  const guide =
+    g.assist &&
+    g.cornerAssist &&
+    speed > 13 &&
+    forward &&
+    !sliding &&
+    !g.boost &&
+    !p.brake &&
+    !p.airborne
+  if (guide && (p.nextGuide == null || p.nextGuide <= g.elapsed)) {
+    p.vLimit = speedLimit(p, a, surface)
+    p.nextGuide = g.elapsed + 0.047
+  }
+  if (!guide) p.nextGuide = null
+  const extra = guide ? clamp((speed - p.vLimit) * 3.95, 0, a.brake * gripAvg * 0.82) : 0
+  g.assistBrake = extra > 1.3
+  const braking = p.brake ? a.brake * gripAvg * (forward ? stop : gas) : k.Space ? 11 : extra
+  let motor = reversing
+    ? -7.3 * stop
+    : up && !p.brake
+      ? (g.shift > 0 ? 0 : thrust * gas) + (g.boost ? 10 : 0)
+      : 0
+  if (guide && motor > 0) motor *= clamp((p.vLimit - speed) * 0.63, 0, 1)
+  if (g.assistBrake) p.brake = true
   const traction = gripAvg * (a.drive === 'AWD' ? 19 : 16)
   const drag =
     (g.gas || p.brake ? 0.16 : 1.55) + speed * speed * 0.0003 + (p.gravel ? 2 + speed * 0.116 : 0)
@@ -117,19 +155,26 @@ export function drive(g, dt) {
     frameRate = pathK * p.v
   const slip = atan2(p.dx * cos(p.yaw) - p.v * sin(p.yaw), Math.max(speed, 3))
   const angleLimit = (g.id === 3 ? 0.74 : 0.56) / (1 + speed * speed * 0.0055) + 0.028
-  const strength = g.assist !== false && forward ? 1.19 + 0.93 * clamp((speed - 8) / 25, 0, 1) : 1
-  const input = g.steer * angleLimit * strength
-  const assist = g.assist !== false && forward && !sliding
-  const correction = assist ? clamp(-p.yaw * 1.08 - (p.dx / (speed + 12)) * 0.64, -0.38, 0.38) : 0
-  p.turn = clamp(
-    input +
-      correction +
-      (assist
-        ? pathK * 2.82 * 0.98 + clamp((pathK * speed * speed * 0.0048) / gripAvg, -0.097, 0.097)
-        : 0),
-    -0.76,
-    0.76,
-  )
+  const assist = g.assist && forward && !sliding
+  // Smooth the first part of a keypress and respond faster when countersteering.
+  const axis = g.steer * (0.57 + 0.43 * abs(g.steer)) * g.sensitivity
+  let demand = axis * angleLimit
+  if (assist) {
+    const preview = sample(p.s + speed * 0.092).k
+    const radius = mix(pathK, preview / (1 - preview * p.x), 0.68)
+    const target = axis * clamp(speed * 0.372, 0, 4.55)
+    const load = clamp((radius * speed * speed) / (gripAvg * 20.8), -0.94, 0.94)
+    const rearSlip = Math.atanh(load) / 11.7
+    const heading = atan2(target, Math.max(7, speed)) + rearSlip - 1.41 * radius
+    const feed = radius * 2.82 + Math.atanh(clamp(load * 1.05, -0.96, 0.96)) * 0.1 - rearSlip
+    demand =
+      feed +
+      1.02 * (heading - p.yaw) +
+      (0.72 * (target - p.dx)) / (speed + 9) +
+      0.054 * (radius * speed - p.rate)
+    demand = mix(axis * angleLimit, demand, clamp((speed - 1) / 8, 0, 1))
+  }
+  p.turn = approach(p.turn, clamp(demand, -0.7, 0.7), dt * (1.9 + 1.8 * clamp(1 - speed / 23, 0, 1)))
   const inverse = 1 / Math.max(6, speed)
   const front = p.turn * dir - slip - p.rate * 1.41 * inverse
   const rear = -slip + p.rate * 1.41 * inverse

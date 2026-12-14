@@ -1,3 +1,4 @@
+import { makeHand, leather, chronograph } from './hands'
 import * as T from 'three'
 import { mesh, std, panel, tube, vec, batch, plate } from './geometry'
 import { decal } from '../world/textures'
@@ -28,13 +29,27 @@ export function driver(car, wheel, black, dark, paint) {
     pad = std(0x33394a, 0.07, 0.63)
   const blue = new T.MeshBasicMaterial({ color: 0x74d9ff })
   const body = car.body
+  const rimLeather = std(0x181920, 0.04, 0.57)
+  rimLeather.bumpMap = leather()
+  rimLeather.bumpScale = 0.0008
+  suede.bumpMap = leather()
+  suede.bumpScale = 0.00044
   wheel.rotation.order = 'XYZ'
   wheel.rotation.x = 0.175
   const rim = Array.from({ length: 65 }, (_, i) => {
     let a = (i * Math.PI) / 32
     return [0.166 * Math.cos(a), Math.max(-0.139, 0.166 * Math.sin(a)), 0]
   })
-  tube(wheel, black, rim, 0.019)
+  tube(wheel, rimLeather, rim, 0.019)
+  for (let i = 0; i < 142; i++) {
+    const angle = (i * Math.PI * 2) / 142
+    const stitch = (da) => [
+      0.153 * Math.cos(angle + da),
+      Math.max(-0.127, 0.153 * Math.sin(angle + da)),
+      -0.0146,
+    ]
+    if (Math.sin(angle) > -0.82) tube(wheel, i % 2 ? red : ivory, [stitch(0), stitch(0.022)], 0.00064)
+  }
   tube(wheel, red, rim.slice(15, 18), 0.0204)
   tube(
     wheel,
@@ -128,17 +143,76 @@ export function driver(car, wheel, black, dark, paint) {
     0.001,
   )
   batch(wheel)
+  // Layered dash brow, airbag stitching, toggle bezels and sill trim
+  for (let i = 0; i < 3; i++) {
+    const v = i * 0.0018
+    tube(
+      body,
+      i === 1 ? red : suede,
+      [
+        [-0.734, 0.874 + v, 0.348],
+        [-0.33, 0.873 + v, 0.332],
+        [0.092, 0.873 + v, 0.333],
+        [0.186, 0.891 + v, 0.344],
+        [0.274, 0.927 + v, 0.347],
+        [0.485, 0.927 + v, 0.347],
+        [0.696, 0.88 + v, 0.347],
+      ],
+      0.0015,
+      true,
+    )
+  }
+  for (const s of [-1, 1]) {
+    tube(
+      body,
+      pad,
+      [
+        [s * 0.786, 0.782, 0.47],
+        [s * 0.756, 0.785, -0.232],
+        [s * 0.75, 0.77, -0.724],
+      ],
+      0.029,
+      true,
+    )
+    tube(
+      body,
+      metal,
+      [
+        [s * 0.753, 0.769, 0.434],
+        [s * 0.746, 0.759, -0.245],
+        [s * 0.74, 0.744, -0.721],
+      ],
+      0.004,
+      true,
+    )
+  }
+  for (let j = 0; j < 5; j++) {
+    const x = -0.21 + 0.047 * j
+    mesh(body, new T.TorusGeometry(0.0182, 0.0027, 6, 24), black, x, 0.69, 0.335)
+    tube(
+      body,
+      metal,
+      [
+        [x, 0.689, 0.34],
+        [x, 0.701, 0.312],
+      ],
+      0.004,
+      true,
+    )
+  }
   const brand = new T.MeshBasicMaterial({
     map: decal(
       'fr',
       (ctx) => {
         ctx.fillStyle = '#131723'
         ctx.fillRect(0, 0, 256, 80)
-        ctx.font = 'italic 900 52px sans-serif'
+        ctx.font = 'italic 900 48px sans-serif'
+        ctx.textAlign = 'right'
         ctx.fillStyle = 'white'
-        ctx.fillText('FUJI', 3, 60)
+        ctx.fillText('FUJI', 112, 57, 98)
+        ctx.textAlign = 'left'
         ctx.fillStyle = '#ff2740'
-        ctx.fillText('RUSH', 116, 60)
+        ctx.fillText('RUSH', 116, 57, 124)
       },
       256,
       80,
@@ -171,7 +245,7 @@ export function driver(car, wheel, black, dark, paint) {
     0.003,
     true,
   )
-  mesh(body, new T.PlaneGeometry(0.224, 0.083), brand, -0.104, 0.783, 0.333, 0, Math.PI)
+  mesh(body, new T.PlaneGeometry(0.166, 0.061), brand, -0.11, 0.783, 0.332, 0, Math.PI)
   for (let i = 0; i < 5; i++)
     oval(body, i === 4 ? red : metal, -0.21 + 0.047 * i, 0.69, 0.34, 0.017, 0.017, 0.014)
   // Hands are fixed to two grips on the rim. Sleeves follow two-segment
@@ -179,6 +253,7 @@ export function driver(car, wheel, black, dark, paint) {
   const rig = new T.Group()
   body.add(rig)
   const limbs = []
+  const watch = chronograph(rig)
   for (let side of [-1, 1]) {
     const glove = new T.Group()
     rig.add(glove)
@@ -263,43 +338,69 @@ export function driver(car, wheel, black, dark, paint) {
     batch(glove)
     const sleeve = new T.Group()
     rig.add(sleeve)
-    skin(sleeve, suede, [
-      [0, 0, 0, 0.061, 0.059],
-      [0, 0, 0.27, 0.059, 0.054],
-      [0, 0, 0.51, 0.054, 0.05],
-      [0, 0, 0.59, 0.056, 0.053],
-      [0, 0, 0.87, 0.045, 0.044],
-      [0, 0, 1.08, 0.042, 0.04],
-    ])
-    for (let [m, z] of [
-      [red, 0.68],
-      [ivory, 0.74],
-      [red, 0.8],
-    ])
-      skin(sleeve, m, [
-        [0, 0, z, 0.055, 0.052],
-        [0, 0, z + 0.04, 0.054, 0.051],
-      ])
+    skin(
+      sleeve,
+      suede,
+      Array.from({ length: 44 }, (_, i) => {
+        const t = i / 43,
+          r =
+            0.059 -
+            0.018 * t +
+            0.0023 * Math.sin(t * 46) * Math.sin(t * 3.14) +
+            0.00085 * Math.cos(t * 92)
+        return [0, 0, t, r * 1.05, r]
+      }),
+      26,
+    )
+    for (let [m, z, depth, r] of [
+      [ivory, 0.62, 0.016, 0.0515],
+      [red, 0.655, 0.038, 0.051],
+      [pad, 0.844, 0.154, 0.0485],
+      [red, 0.839, 0.013, 0.049],
+    ]) {
+      skin(
+        sleeve,
+        m,
+        [
+          [0, 0, z, r, r],
+          [0, 0, z + depth, r, r],
+        ],
+        28,
+      )
+    }
     batch(sleeve)
     const upper = mesh(rig, new T.CylinderGeometry(0.062, 0.076, 1, 16), suede)
-    limbs.push({ side, glove, sleeve, upper })
+    const pivot = new T.Group()
+    rig.add(pivot)
+    pivot.add(glove)
+    limbs.push({ side, pivot, glove, sleeve, upper })
   }
   const zAxis = vec(0, 0, 1),
     yAxis = vec(0, 1, 0)
-  car.pose = (angle, visible) => {
+  car.pose = (angle, visible, gloves, time = 0, braking = 0) => {
     wheel.rotation.z = angle
     rig.visible = visible
     if (!visible) return
-    for (const { side, glove, sleeve, upper } of limbs) {
-      glove.quaternion.copy(wheel.quaternion)
-      glove.position
+    for (const limb of limbs) {
+      const { side, pivot, glove, sleeve, upper } = limb
+      if (!gloves && !limb.hand) limb.hand = makeHand(pivot, side)
+      glove.visible = !!gloves
+      if (limb.hand) limb.hand.visible = !gloves
+      pivot.quaternion.copy(wheel.quaternion)
+      const flex = side * 0.028 * Math.sin(time * 1.95) + 0.039 * angle
+      pivot.rotateY(flex)
+      pivot.position
         .set(side * 0.165, 0.014, 0)
         .applyQuaternion(wheel.quaternion)
         .add(wheel.position)
-      const wrist = vec(side * 0.012, -0.036, -0.092)
-        .applyQuaternion(glove.quaternion)
-        .add(glove.position)
-      const shoulder = vec(0.4 + side * 0.182, 0.944, -0.375)
+      const wrist = vec(side * 0.009, -0.036, -0.09)
+        .applyQuaternion(pivot.quaternion)
+        .add(pivot.position)
+      const shoulder = vec(
+        0.4 + side * 0.182,
+        0.944 + 0.004 * Math.sin(time * 2.35),
+        -0.375 + 0.001 * braking,
+      )
       const reach = wrist.clone().sub(shoulder),
         axis = reach.clone().normalize()
       const bend = vec(side * 0.6, -1, 0.1)
@@ -311,6 +412,7 @@ export function driver(car, wheel, black, dark, paint) {
       sleeve.position.copy(elbow)
       sleeve.scale.z = elbow.distanceTo(wrist)
       sleeve.quaternion.setFromUnitVectors(zAxis, wrist.clone().sub(elbow).normalize())
+      if (side === 1) watch(elbow, wrist, time)
       upper.position.copy(shoulder).lerp(elbow, 0.5)
       upper.scale.y = elbow.distanceTo(shoulder)
       upper.quaternion.setFromUnitVectors(yAxis, elbow.sub(shoulder).normalize())

@@ -1,3 +1,4 @@
+import { tyrePrint } from './finish'
 import * as T from 'three'
 import { mesh, std, batch, vec, panel } from './geometry'
 const H = Math.PI / 2
@@ -55,6 +56,25 @@ export function wheels(car, model, cheap) {
         H,
       )
       if (!cheap) {
+        tyrePrint(spin, side)
+        mesh(pivot, new T.BoxGeometry(0.046, 0.087, 0.07), caliper, side * 0.114, 0.081, -0.156, 0.54)
+        mesh(pivot, new T.BoxGeometry(0.046, 0.087, 0.07), caliper, side * 0.114, -0.081, -0.156, -0.54)
+        for (let i of [-1, 1])
+          mesh(
+            pivot,
+            new T.CylinderGeometry(0.008, 0.008, 0.006, 10),
+            silver,
+            side * 0.134,
+            i * 0.052,
+            -0.18,
+            0,
+            0,
+            H,
+          )
+        tor(silver, 0.192, 0.0013, side * 0.109)
+        tor(silver, 0.183, 0.0009, side * 0.109)
+        tor(metal, 0.143, 0.0011, side * 0.109)
+        tor(tire, 0.123, 0.0025, side * 0.109)
         tor(metal, 0.24, 0.006, side * 0.137)
         tor(silver, 0.217, 0.002, side * 0.108)
         tor(metal, 0.105, 0.004, side * 0.11)

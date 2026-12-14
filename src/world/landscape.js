@@ -1,3 +1,4 @@
+import { contours } from './navigation'
 import { needles, pineMaterial } from './grove'
 import * as T from 'three'
 import { route, bridge, tunnel, length, clamp, mix } from './track'
@@ -162,9 +163,33 @@ export function landscape(root, rand) {
       .multiplyScalar(0.51 + rand() * 0.28)
     return [x, y, z]
   })
+  root.userData.topography = contours(hill)
+  const ripples = decal(
+    'ripples',
+    (c, w, h) => {
+      c.fillStyle = '#848484'
+      c.fillRect(0, 0, w, h)
+      for (let i = 0; i < 5300; i++) {
+        const x = Math.random() * w,
+          y = Math.random() * h
+        c.fillStyle = i % 2 ? '#ffffff66' : '#16161655'
+        c.fillRect(x, y, Math.random() * 31, 1.2)
+      }
+    },
+    512,
+    512,
+  )
+  ripples.colorSpace = T.NoColorSpace
+  ripples.repeat.set(78, 121)
   const lake = new T.Mesh(
     new T.PlaneGeometry(2910, 2910),
-    new T.MeshStandardMaterial({ color: 0x547982, metalness: 0.65, roughness: 0.21 }),
+    new T.MeshStandardMaterial({
+      color: 0x386479,
+      metalness: 0.57,
+      roughness: 0.23,
+      bumpMap: ripples,
+      bumpScale: 0.093,
+    }),
   )
   lake.rotation.x = -PI / 2
   lake.position.set(-285, -20, 166)
@@ -201,12 +226,13 @@ export function landscape(root, rand) {
     32 + rand() * 43,
   ])
   return function update(g, cam, fogColor) {
+    ripples.offset.set(g.elapsed * 0.014, g.elapsed * 0.009)
     const hazy = Math.max(g.fog, g.wet * 0.58)
-    const haze = new T.Color(0xceb9c0)
+    const haze = new T.Color(0xe0bfb4)
       .lerp(new T.Color(0x0e1936), g.night)
       .lerp(new T.Color(0xc8d7e3), g.fog)
     for (const [i, m] of [fuji, ...ridges].entries()) {
-      const amount = clamp((i === 0 ? 0.14 : i === 1 ? 0.17 : 0.32) + hazy + g.fog * 0.51, 0, 1)
+      const amount = clamp((i === 0 ? 0.14 : i === 1 ? 0.38 : 0.59) + hazy + g.fog * 0.51, 0, 1)
       m.material.emissive
         .copy(haze)
         .lerp(fogColor, clamp(g.fog * 1.98, 0, 1))

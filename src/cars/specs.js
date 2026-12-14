@@ -77,4 +77,5 @@ export const colors = [
   '#343745',
 ]
 export const knobs = ['Жёсткость подвески', 'Давление турбины', 'Прижимная сила', 'Передаточные числа']
-export const defaults = () => autos.map((a) => ({ color: a.color, paint: 0, tune: [50, 50, 50, 50] }))
+export const defaults = () =>
+  autos.map((a) => ({ color: a.color, paint: 0, livery: 1, tune: [50, 50, 50, 50] }))

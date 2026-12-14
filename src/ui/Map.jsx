@@ -23,17 +23,20 @@ export function MiniMap({ g, action }) {
     : `translate(110 128) rotate(${-viewAngle}) scale(${zoom}) translate(${pos.x} ${pos.z})`
   const hint = brakingHint(g)
   const s = wrap(player.s)
-  let label = tunnel(s)
-    ? 'Тоннель'
-    : bridge(s)
-      ? 'Виадук'
-      : s < 240 || s > 2800
-        ? 'Фестиваль'
-        : s < 1100
-          ? 'Роща сакуры'
-          : s < 1970
-            ? 'Серпантин'
-            : 'Озёрный спуск'
+  const zone = s > 2330 && s < 2593
+  let label = zone
+    ? 'Фонарная улица'
+    : tunnel(s)
+      ? 'Тоннель'
+      : bridge(s)
+        ? 'Алый мост'
+        : s < 240 || s > 2800
+          ? 'Фестиваль'
+          : s < 1100
+            ? 'Роща сакуры'
+            : s < 1970
+              ? 'Серпантин'
+              : 'Озёрный спуск'
   return (
     <button className="navigator" title="Карта (M)" onClick={() => action('KeyM')}>
       <svg viewBox="0 0 220 202">
@@ -49,14 +52,32 @@ export function MiniMap({ g, action }) {
         <g clipPath="url(#disk)">
           <rect width="220" height="202" fill="url(#grid)" />
           <g transform={transform}>
-            <polyline points={path} fill="#60768e2b" stroke="#06101d" strokeWidth={full ? 43 : 23} />
+            {g.topography && (
+              <image
+                href={g.topography}
+                opacity=".82"
+                x="-236"
+                y="-827"
+                width="1176"
+                height="1230"
+                preserveAspectRatio="none"
+              />
+            )}
+            <polyline
+              points={region(466, 519)}
+              stroke="#f08c62"
+              opacity=".8"
+              fill="none"
+              strokeWidth={full ? 47 : 23}
+            />
+            <polyline points={path} fill="#829fbf24" stroke="#06101d" strokeWidth={full ? 43 : 23} />
             <polyline points={path} fill="none" stroke="#ffffffba" strokeWidth={full ? 26 : 14} />
             {stints.map((points, i) => (
               <polyline
                 key={i}
                 points={points}
                 fill="none"
-                stroke={i ? '#62dffd' : '#b298ff'}
+                stroke={i ? '#56dffe' : '#bc9fff'}
                 strokeWidth={full ? 26 : 14}
                 strokeDasharray={i ? 'none' : '10 5'}
               />
@@ -92,7 +113,7 @@ export function MiniMap({ g, action }) {
                     ) : (
                       <circle
                         r="4"
-                        fill="#111827"
+                        fill={['#f4f3fc', '#cc36ff', '#5afdc6', '#ffb518', '#21b4fe'][i]}
                         stroke={a.finish ? '#778098' : '#fff'}
                         strokeWidth="2"
                       />
@@ -102,11 +123,29 @@ export function MiniMap({ g, action }) {
               })}
           </g>
         </g>
+        <g transform={`translate(110 101) rotate(${full ? 0 : -viewAngle})`}>
+          <path d="M-5 -90L0 -100L5 -90Z" fill="#ff2948" />
+          <text fill="white" textAnchor="middle" y="-77" fontSize="12" fontWeight="bold">
+            N
+          </text>
+        </g>
+        <circle
+          cx="110"
+          cy="101"
+          r="95"
+          pathLength="100"
+          stroke="#fd3454"
+          strokeDasharray={(player.s < 0 ? 0 : (100 * s) / length) + ' 100'}
+          strokeWidth="2.8"
+          transform="rotate(-90 110 101)"
+          fill="none"
+        />
       </svg>
       <span className={hint ? 'caution' : ''}>
         {hint ? (
           <>
-            {hint.direction > 0 ? '↱' : '↰'} {hint.kph} км/ч · Тормози
+            {hint.direction > 0 ? '↱' : '↰'} {hint.kph} км/ч ·{' '}
+            {g.cornerAssist && !g.boost ? 'Поворот' : 'Тормози'}
           </>
         ) : (
           label

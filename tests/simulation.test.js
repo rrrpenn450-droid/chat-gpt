@@ -199,3 +199,86 @@ test('Уровень соперников меняет темп независи
   }
   assert.ok(progress[0] < progress[1] && progress[1] < progress[2])
 })
+
+test('Помощник снижает скорость до поворота, его можно отключить', () => {
+  const prepare = (enabled) => {
+    const g = race()
+    g.phase = 'race'
+    g.p.s = 242
+    g.p.v = 62
+    g.cars.length = 1
+    g.keys.KeyW = true
+    g.cornerAssist = enabled
+    return g
+  }
+  const guided = prepare(true),
+    manual = prepare(false),
+    nitro = prepare(true)
+  nitro.keys.ShiftLeft = true
+  for (const g of [guided, manual, nitro]) run(g, 0.18)
+  assert.ok(guided.assistBrake && guided.p.v < manual.p.v - 2)
+  assert.equal(manual.assistBrake, false)
+  assert.ok(nitro.boost && !nitro.assistBrake)
+})
+test('Аналоговые газ и руль реагируют пропорционально, настройка чувствительности работает', () => {
+  const move = (axis, power, scale) => {
+    const g = race()
+    g.phase = 'race'
+    g.p.v = 23
+    g.p.s = 0
+    g.p.x = 0
+    g.cars.length = 1
+    g.sensitivity = scale
+    g.axis = axis
+    g.throttle = power
+    run(g, 0.7)
+    return g.p
+  }
+  const a = move(0.41, 0.5, 1),
+    b = move(0.41, 1, 1.3),
+    c = move(0.95, 1, 1.3)
+  assert.ok(a.x > 0.1 && a.x < b.x && b.x < c.x)
+  assert.ok(a.v < b.v)
+  assert.ok(move(-0.41, 0.5, 1).x < 0)
+})
+test('После короткого нажатия руль возвращается, машину не раскачивает', () => {
+  for (const speed of [15, 30, 50, 68]) {
+    const g = race()
+    g.p.v = speed
+    g.p.s = 3
+    g.p.x = 0
+    g.phase = 'race'
+    g.cars.length = 1
+    g.keys.KeyA = true
+    run(g, 0.12)
+    g.keys.KeyA = false
+    run(g, 0.65)
+    assert.ok(g.p.x < -0.04 && g.p.x > -0.8)
+    assert.ok(Math.abs(g.p.dx) < 0.21)
+  }
+})
+test('На мосту все четыре машины приземляются на асфальт в дождь', () => {
+  for (let model = 0; model < 4; model++) {
+    const g = race(model, 1)
+    g.phase = 'race'
+    g.cars.length = 1
+    g.p.s = length * 0.727 - 22
+    g.p.x = 0
+    g.p.v = 33
+    g.keys.KeyW = true
+    let air = false,
+      landed = false
+    for (let i = 0; i < 320; i++) {
+      if (i % 10 === 0) {
+        const x = g.p.x + g.p.dx * 0.31
+        g.keys.KeyD = x < -0.57
+        g.keys.KeyA = x > 0.57
+      }
+      tick(g, 0.01)
+      if (g.p.airborne) air = true
+      if (air && !g.p.airborne) landed = true
+      assert.ok(Math.abs(g.p.x) < 7)
+    }
+    assert.ok(landed)
+  }
+})

@@ -523,3 +523,17 @@ input[type='range'] {
 .sky2:after {
   background: linear-gradient(90deg, transparent 30%, #bbd7e644);
 }
+
+.controlSetting {
+  display: flex;
+  align-items: center;
+  margin-top: 1.1em;
+  font-size: 13px;
+  gap: 0.45em;
+  cursor: pointer;
+}
+.controlSetting input {
+  accent-color: var(--accent);
+  height: 17px;
+  width: 17px;
+}
