@@ -1,0 +1,27 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+const html = readFileSync('dist/index.html', 'utf8')
+function data(file) {
+  const type = file.endsWith('.woff2')
+    ? 'font/woff2'
+    : file.endsWith('.woff')
+      ? 'font/woff'
+      : file.endsWith('.webp')
+        ? 'image/webp'
+        : 'image/svg+xml'
+  return 'data:' + type + ';base64,' + readFileSync('dist/' + file).toString('base64')
+}
+const js = readFileSync('dist/' + html.match(/src="\/(assets\/.*?\.js)"/)[1], 'utf8')
+const css = readFileSync('dist/' + html.match(/href="\/(assets\/.*?\.css)"/)[1], 'utf8')
+let out = html
+  .replace(/<script type="module".*?<\/script>/, '')
+  .replace(
+    /<link rel="stylesheet".*?>/,
+    () => '<style>' + css.replace(/url\(\/?([^)]+)\)/g, (_, s) => 'url(' + data(s) + ')') + '</style>',
+  )
+  .replace(
+    '</body>',
+    () => '<script type="module">' + js.replaceAll('</script', '<\\/script') + '</script></body>',
+  )
+for (const file of ['fuji.webp', 'sakura.webp', 'mark.svg'])
+  out = out.replaceAll('/' + file, () => data(file))
+writeFileSync('Fuji-Rush.html', out)

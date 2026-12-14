@@ -1,0 +1,90 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { length, sample, position, curve, bridge, tunnel } from '../src/world/track.js'
+import { createGame, tick, recover } from '../src/sim/physics.js'
+import { defaults } from '../src/cars/specs.js'
+const race = (id = 0, w = 0) => createGame(id, defaults()[id], w)
+function run(g, seconds) {
+  for (let i = 0; i < seconds * 100; i++) tick(g, 0.01)
+}
+test('Замкнутая трасса и секторы', () => {
+  assert.ok(position(length).distanceTo(position(0)) < 0.001)
+  assert.ok(tunnel(length * 0.41) && bridge(length * 0.7))
+  assert.ok(sample(0).f.dot(sample(length - 0.05).f) > 0.999)
+})
+test('Каждый класс разгоняется, тормозит и восстанавливается', () => {
+  for (let i = 0; i < 4; i++) {
+    let g = race(i)
+    g.cars = [g.p]
+    g.keys = { KeyW: true, ShiftLeft: true }
+    run(g, 3)
+    assert.equal(g.p.v, 0)
+    run(g, 3)
+    assert.ok(g.p.v > 34 && g.nitro < 0.62)
+    g.keys = { KeyS: true }
+    run(g, 4)
+    assert.equal(g.p.v, 0)
+    recover(g)
+    assert.equal(g.p.x, 0)
+  }
+})
+test('Пауза фоторежима останавливает всю физику', () => {
+  let g = race()
+  run(g, 10)
+  g.phase = 'photo'
+  let before = structuredClone(g)
+  run(g, 3)
+  assert.deepEqual(g, before)
+})
+test('Три круга, времена, соперники и финиш', () => {
+  for (let weather = 0; weather < 3; weather++) {
+    const g = race(0, weather)
+    g.keys.KeyW = true
+    for (let i = 0; i < 30000 && g.phase !== 'finish'; i++) {
+      if (i % 10 === 0) {
+        const x = g.p.x + g.p.dx * 0.19
+        g.keys.KeyD = x < -0.57
+        g.keys.KeyA = x > 0.57
+      }
+      tick(g, 0.01)
+    }
+    assert.equal(g.phase, 'finish')
+    assert.equal(g.times.length, 3)
+    assert.ok(g.cars.every((a) => a.s > length))
+  }
+})
+test('ИИ самостоятельно заканчивает три круга', () => {
+  const g = race()
+  run(g, 260)
+  assert.ok(g.cars.slice(1).every((a) => a.finish > 0))
+})
+test('Удар сбрасывает цепочку, обычное завершение зачисляет очки', () => {
+  const g = race()
+  g.phase = 'race'
+  g.p.v = 42
+  g.p.dx = 8
+  g.p.x = 9.04
+  g.chain = 500
+  g.mult = 2
+  tick(g, 0.01)
+  assert.equal(g.chain, 0)
+  assert.equal(g.score, 0)
+  recover(g)
+  g.chain = 180
+  g.mult = 1.6
+  g.until = 0.2
+  run(g, 0.3)
+  assert.equal(g.score, 288)
+})
+test('Смена погоды плавная, машина отрывается от трамплина', () => {
+  let g = race()
+  g.phase = 'race'
+  g.weather = 1
+  run(g, 0.2)
+  assert.ok(g.wet > 0 && g.wet < 1)
+  g.p.s = length * 0.727
+  g.p.v = 55
+  run(g, 0.48)
+  assert.ok(g.p.y > 1.4)
+  assert.ok(g.air > 0.1)
+})

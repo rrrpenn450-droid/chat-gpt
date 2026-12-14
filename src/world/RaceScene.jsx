@@ -1,0 +1,176 @@
+import React, { useMemo, useRef, useLayoutEffect } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useTexture } from '@react-three/drei'
+import {
+  BrightnessContrast,
+  Bloom,
+  ToneMapping,
+  ChromaticAberration,
+  Vignette,
+  EffectComposer,
+  DepthOfField,
+} from '@react-three/postprocessing'
+import * as T from 'three'
+import { makeWorld } from './scenery'
+import { climate } from './weather'
+import { makeCar } from '../cars/car'
+import { sample, position, length } from './track'
+import { tick } from '../sim/physics'
+import { engine } from '../sim/audio'
+import { cameraView } from './cameras'
+import { particles } from './effects'
+import { dispose } from '../ui/GarageScene'
+function displayCar(o, a, g, i) {
+  o.visible =
+    !i || (i && Math.abs(a.s - g.p.s) % length < 210) || Math.abs(a.s - g.p.s) % length > length - 210
+  o.position.copy(position(a.s, a.x, a.y + 0.018))
+  o.quaternion.copy(sample(a.s).q)
+  o.rotateY(-a.yaw)
+  const w = a.wheels
+  o.body.position.y = (w[0] + w[1] + w[2] + w[3]) * 0.25
+  o.body.rotation.z = a.roll + (w[2] + w[3] - w[0] - w[1]) * 0.25
+  o.body.rotation.x = a.pitch + (w[0] + w[2] - w[1] - w[3]) * 0.17
+  if (o.steering) o.steering.rotation.z = g.steer * 1.41
+  if (o.wing && a.id === 1) o.wing.rotation.x = a.brake ? -1.27 : -a.v * 0.0037
+  o.disc.emissive.set(0xff2303).multiplyScalar(i ? +a.brake : 2 * g.heat)
+  o.stop.color.setRGB(a.brake ? 6 : 1.55, 0.007, 0.021)
+  o.wheels.forEach(({ pivot, spin, front }, j) => {
+    pivot.rotation.y = front > 0 ? (i ? -a.yaw : -g.steer * (a.id === 3 ? 0.67 : 0.32)) : 0
+    pivot.position.y = 0.36 + w[j]
+    spin.rotation.x = a.spin
+  })
+  o.flames.forEach((f) => {
+    f.visible = !i && (g.boost || g.shift > 0.052)
+    f.scale.y = 0.68 + 0.33 * Math.sin(g.elapsed * 80)
+  })
+  if (!i) {
+    if (g.cam === 2 && o.dashboard) {
+      const ctx = o.dashboard.image.getContext('2d')
+      ctx.fillStyle = '#070c14'
+      ctx.fillRect(0, 0, 384, 144)
+      for (let j = 0; j < 24; j++) {
+        ctx.fillStyle = j > g.rpm / 365 ? '#163044' : j > 18 ? '#ff365a' : '#46e7ff'
+        ctx.fillRect(14 + j * 15, 14, 12, 24)
+      }
+      ctx.font = 'bold 72px monospace'
+      ctx.fillStyle = 'white'
+      ctx.fillText(String(Math.round(a.v * 3.6)).padStart(3, '0'), 20, 113)
+      ctx.fillStyle = '#42deff'
+      ctx.font = 'bold 26px sans-serif'
+      ctx.fillText('KM/H', 166, 110)
+      ctx.fillStyle = '#ff3860'
+      ctx.font = 'bold 72px sans-serif'
+      ctx.fillText(g.gear, 300, 113)
+      o.dashboard.needsUpdate = true
+    }
+    o.glass.opacity = g.cam === 2 && g.phase !== 'photo' ? 0.12 : 0.864
+    o.paint.clearcoatRoughness = 0.085 + g.fog * 0.27
+  }
+}
+export function RaceScene({ game: g, quality, sound, refresh, blur }) {
+  const { scene, gl, camera } = useThree(),
+    [img, tree] = useTexture(['/fuji.webp', '/sakura.webp'])
+  img.colorSpace = tree.colorSpace = T.SRGBColorSpace
+  const world = useMemo(() => makeWorld(tree), [])
+  const models = useMemo(
+    () =>
+      g.cars.map((a, i) =>
+        makeCar(
+          a.id,
+          i
+            ? { color: ['', '#21b4fe', '#ffb518', '#5afdc6', '#cc36ff', '#f4f3fc'][i], paint: 0 }
+            : g.options,
+          i !== 0,
+        ),
+      ),
+    [],
+  )
+  const fx = useMemo(() => particles(world.root), [])
+  const composer = useRef(),
+    sky = useRef(),
+    last = useRef(0),
+    start = useRef(true),
+    chrom = useRef(),
+    dof = useRef()
+  useLayoutEffect(() => {
+    camera.clearViewOffset()
+    camera.fov = 55
+    camera.updateProjectionMatrix()
+    scene.add(world.root, ...models)
+    return () => {
+      scene.remove(world.root, ...models)
+      ;[world.root, ...models].forEach(dispose)
+      engine.mute()
+    }
+  }, [])
+  useLayoutEffect(() => {
+    sky.current = climate(scene, gl, camera, img, world, models, quality)
+    return () => sky.current.dispose()
+  }, [quality])
+  useFrame(({ clock }, delta) => {
+    const raw = Math.min(0.18, delta),
+      time = clock.elapsedTime
+    const paused = ['pause', 'photo'].includes(g.phase)
+    const dt = paused || !g.ready ? 0 : raw
+    if (!g.ready && (!quality || composer.current)) {
+      if (start.current) start.current = false
+      else g.ready = true
+    }
+    if (dt > 0) for (let n = Math.ceil(dt * 100), j = 0; j < n; j++) tick(g, dt / n)
+    models.forEach((car, i) => displayCar(car, g.cars[i], g, i, time))
+    cameraView(camera, g, models[0], paused ? 0 : raw)
+    world.cull(camera.position, quality)
+    fx(g, camera, dt, time)
+    world.bulbs.forEach((o, i) =>
+      o.material.color.set(g.phase !== 'count' ? 0x22ff99 : g.count < 3 - i ? 0xff172c : 0x1d1525),
+    )
+    world.cones.forEach((o, i) => {
+      const c = g.cones[i],
+        t = g.time - c.hit
+      if (t > 10 && !o.userData.hit) return
+      const age = t > 10 ? 0 : Math.min(t, 1.4)
+      o.userData.hit = !!age
+      o.position.copy(
+        position(
+          c.s + age * c.speed * 0.29,
+          c.x + age * Math.sign(c.x),
+          Math.max(0.32, 0.43 + age * 6 - age * 5),
+        ),
+      )
+      o.quaternion.copy(sample(c.s).q)
+      o.rotateX(age * 10)
+    })
+    sky.current.update(g, time, raw)
+    if (chrom.current) chrom.current.offset.set(0.00001 + Math.max(0, g.p.v - 60) * 0.000036, 0.00001)
+    if (dof.current?.target) dof.current.target.copy(models[0].position)
+    engine.update(g, sound)
+    if (time - last.current > 0.05 && g.phase !== 'photo' && g.phase !== 'pause') {
+      refresh()
+      last.current = time
+    }
+  })
+  return quality || blur ? (
+    <EffectComposer
+      ref={composer}
+      frameBufferType={T.UnsignedByteType}
+      multisampling={quality === 2 ? 2 : 0}
+    >
+      <Bloom luminanceThreshold={0.82} intensity={0.47} />
+      <ToneMapping />
+      <BrightnessContrast contrast={0.16} brightness={0.016} />
+      <Vignette offset={0.24} darkness={0.48} />
+      <ChromaticAberration ref={chrom} offset={new T.Vector2(0.0001, 0.0001)} />
+      {blur > 0 ? (
+        <DepthOfField
+          ref={dof}
+          target={[0, 0, 0]}
+          focusRange={6.7}
+          bokehScale={blur * 0.06}
+          height={440}
+        />
+      ) : (
+        <></>
+      )}
+    </EffectComposer>
+  ) : null
+}
