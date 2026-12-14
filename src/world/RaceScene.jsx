@@ -1,3 +1,6 @@
+import { makeRainLens } from './rainLens'
+import { rainAmount } from './seasons'
+import { EffectPass, ToneMappingMode } from 'postprocessing'
 import { skidmarks } from './skidmarks'
 import { lineGuide } from './navigation'
 import { rearView } from './mirror'
@@ -30,7 +33,7 @@ function gamepadInput(g, x = 0, gas = 0, brake = 0) {
   g.throttle = gas
   g.pedal = brake
 }
-function displayCar(o, a, g, i) {
+function displayCar(o, a, g, i, rain, sheltered) {
   o.visible =
     !i || (i && Math.abs(a.s - g.p.s) % length < 210) || Math.abs(a.s - g.p.s) % length > length - 210
   if (!o.visible) return
@@ -74,8 +77,9 @@ function displayCar(o, a, g, i) {
     f.visible = !i && (g.boost || g.shift > 0.052)
     f.scale.y = 0.68 + 0.33 * Math.sin(g.elapsed * 80)
   })
+  o.rain(g.elapsed, rain)
   if (!i) {
-    o.wipe(g.elapsed, tunnel(a.s) ? 0 : g.wet, g.cam === 2 && g.phase !== 'photo' && a.v >= 0)
+    o.wipe(g.elapsed, rain * sheltered, g.cam === 2 && g.phase !== 'photo' && a.v >= -0.2)
     if (g.cam === 2 && o.dashboard) {
       const ctx = o.dashboard.image.getContext('2d')
       ctx.fillStyle = '#060b11'
@@ -130,6 +134,9 @@ export function RaceScene({ game: g, quality, sound, refresh, blur }) {
   const guide = useMemo(() => lineGuide(world.root), [])
   const fx = useMemo(() => particles(world.root), [])
   const skids = useMemo(() => skidmarks(world.root, world.wet.illuminant), [])
+  const rainLens = useMemo(makeRainLens, [])
+  const rainPass = useMemo(() => new EffectPass(camera, rainLens), [camera, rainLens])
+  const exposure = useRef(1)
   const composer = useRef(),
     sky = useRef(),
     mirror = useRef(),
@@ -146,6 +153,7 @@ export function RaceScene({ game: g, quality, sound, refresh, blur }) {
     mirror.current = rearView(models[0], gl, scene, g.id)
     return () => {
       mirror.current.dispose()
+      rainPass.dispose()
       scene.remove(world.root, ...models)
       ;[world.root, ...models].forEach(dispose)
       engine.mute()
@@ -174,7 +182,14 @@ export function RaceScene({ game: g, quality, sound, refresh, blur }) {
       gamepadInput(g, x, standard ? pad.buttons[7]?.value : 0, standard ? pad.buttons[6]?.value : 0)
     }
     if (dt > 0) for (let n = Math.ceil(dt * 100), j = 0; j < n; j++) tick(g, dt / n)
-    models.forEach((car, i) => displayCar(car, g.cars[i], g, i, time))
+    const rain = rainAmount(g.wet, g.snow)
+    exposure.current = T.MathUtils.damp(exposure.current, Number(!tunnel(g.p.s)), 1.4, dt)
+    models.forEach((car, i) => displayCar(car, g.cars[i], g, i, rain, exposure.current))
+    const exterior = g.cam !== 2 || g.p.v < -0.2
+    rainLens.uniforms.get('seconds').value = g.elapsed
+    rainLens.uniforms.get('airflow').value = Math.min(1, Math.abs(g.p.v) / 55)
+    rainLens.uniforms.get('rainfall').value =
+      exterior && g.phase !== 'photo' && g.phase !== 'finish' ? rain * exposure.current : 0
     cameraView(camera, g, models[0], paused ? 0 : raw)
     world.cull(camera.position, quality)
     fx(g, camera, dt, time)
@@ -210,7 +225,11 @@ export function RaceScene({ game: g, quality, sound, refresh, blur }) {
       last.current = time
     }
   })
-  return quality || blur ? (
+  const exterior = g.cam !== 2 || g.p.v < -0.2
+  const wetLens =
+    exterior && g.phase !== 'photo' && g.phase !== 'finish' && rainAmount(g.wet, g.snow) > 0.01
+  const postprocess = quality > 0 || blur > 0
+  return postprocess || wetLens ? (
     <EffectComposer
       ref={composer}
       frameBufferType={
@@ -218,12 +237,18 @@ export function RaceScene({ game: g, quality, sound, refresh, blur }) {
       }
       multisampling={quality === 2 ? 2 : 0}
     >
-      <Bloom luminanceThreshold={1.04} luminanceSmoothing={0.35} intensity={0.24} mipmapBlur />
-      <ToneMapping />
-      <BrightnessContrast contrast={0.09} brightness={0.005} />
-      <Vignette offset={0.26} darkness={0.36} />
-      <FXAA />
-      <ChromaticAberration ref={chrom} offset={new T.Vector2(0.0001, 0.0001)} />
+      {postprocess ? (
+        <>
+          <Bloom luminanceThreshold={1.04} luminanceSmoothing={0.35} intensity={0.24} mipmapBlur />
+          <ToneMapping />
+          <BrightnessContrast contrast={0.09} brightness={0.005} />
+          <Vignette offset={0.26} darkness={0.36} />
+          <FXAA />
+          <ChromaticAberration ref={chrom} offset={new T.Vector2(0.0001, 0.0001)} />
+        </>
+      ) : (
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      )}
       {blur > 0 ? (
         <DepthOfField
           ref={dof}
@@ -235,6 +260,7 @@ export function RaceScene({ game: g, quality, sound, refresh, blur }) {
       ) : (
         <></>
       )}
+      {wetLens && <primitive object={rainPass} />}
     </EffectComposer>
   ) : null
 }

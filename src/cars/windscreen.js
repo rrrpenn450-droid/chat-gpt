@@ -6,12 +6,16 @@ import { decal } from '../world/textures'
 // curved than the sides, so each segment has its own pair of attachment points.
 export function windscreen(car, cab, rubber, metal) {
   const curves = cab[0].map((_, i) => new T.CatmullRomCurve3(cab.map((row) => vec(...row[i]))))
-  const glass = (x, h, offset = 0) => {
+  const glass = (x, h, offset = 0, normalOffset) => {
     const t = (Math.min(1, h) * 2) / (cab.length - 1)
     const f = Math.max(0.001, Math.min(17.999, 9 * (x / curves[18].getPoint(t).x + 1))),
       i = Math.floor(f)
     const p = curves[i].getPoint(t).lerp(curves[i + 1].getPoint(t), f - i)
-    p.y += offset
+    if (normalOffset) {
+      const derivative = curves[i].getTangent(t).lerp(curves[i + 1].getTangent(t), f - i)
+      normalOffset.set(0, -derivative.z, derivative.y).normalize()
+      p.addScaledVector(normalOffset, offset)
+    } else p.y += offset
     return p
   }
   const root = new T.Group()
@@ -60,17 +64,22 @@ export function windscreen(car, cab, rubber, metal) {
     }),
     420,
   )
+  beads.name = 'Rain beads on windscreen'
+  beads.frustumCulled = false
   beads.renderOrder = 5
   root.add(beads)
   const tmp = new T.Object3D()
   const drops = Array.from({ length: 420 }, () => {
     const h = Math.random() * 0.93 + 0.04
-    const x = (Math.random() * 1.92 - 0.96) * curves[18].getPoint((h * 2) / 7).x
+    const x = (Math.random() * 1.92 - 0.96) * curves[18].getPoint((h * 2) / (cab.length - 1)).x
     const distances = pivots.map((p) => Math.hypot(x - p, h - 0.046))
     const angles = pivots.map((p) => Math.atan2(h - 0.046, x - p))
+    const normal = vec(0, 0, 0)
+    const point = glass(x, h, 0.015, normal)
     return {
-      point: glass(x, h, -0.005),
-      size: 0.004 + Math.random() ** 3 * 0.017,
+      point,
+      rotation: new T.Quaternion().setFromUnitVectors(vec(0, 0, 1), normal),
+      size: 0.005 + Math.random() ** 3 * 0.017,
       phase: Math.random(),
       distances,
       angles,
@@ -79,8 +88,7 @@ export function windscreen(car, cab, rubber, metal) {
   })
   const up = vec(0, 1, 0)
   let prev = -1
-  car.wipe = (time, wet, inside) => {
-    const amount = T.MathUtils.smoothstep(wet, 0.42, 0.8)
+  car.wipe = (time, amount, inside) => {
     const angle = 0.035 + amount * 0.842 * (1 - Math.cos(time * 4.76))
     if (angle !== prev)
       arms.forEach(({ hinge, beam, blades, rails, brackets }, i) => {
@@ -109,7 +117,8 @@ export function windscreen(car, cab, rubber, metal) {
           )
         })
       })
-    beads.visible = inside && amount > 0
+    beads.visible = amount > 0.015
+    beads.material.opacity = (inside ? 0.68 : 0.49) * Math.min(1, amount * 2)
     if (beads.visible) {
       beads.count = 0
       for (const drop of drops) {
@@ -126,7 +135,7 @@ export function windscreen(car, cab, rubber, metal) {
         const age = (time * 0.44 + drop.phase) % 1
         if (time - drop.last < 0.14 + drop.phase * 0.78 || age > 0.65 * amount) continue
         tmp.position.copy(drop.point)
-        tmp.rotation.x = -1.05
+        tmp.quaternion.copy(drop.rotation)
         tmp.scale.set(drop.size, drop.size * (1 + age), 1)
         tmp.updateMatrix()
         beads.setMatrixAt(beads.count++, tmp.matrix)

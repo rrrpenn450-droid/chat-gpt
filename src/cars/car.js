@@ -1,3 +1,4 @@
+import { bodyRain } from './rainBeads'
 import { exteriorHardware, cockpitHardware } from './hardware'
 import { finish } from './finish'
 import { windscreen } from './windscreen'
@@ -763,6 +764,7 @@ export function makeCar(model, options, cheap = false) {
   shapeShell(body, model)
   finish(car, model, options.livery ?? 1)
   if (!cheap) windscreen(car, cab, black, dark)
+  car.rain = bodyRain(car, cheap)
   body.add(...car.flames)
   car.flames.forEach((f) => (f.visible = false))
   wheels(car, model, cheap)

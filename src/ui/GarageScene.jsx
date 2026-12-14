@@ -1,5 +1,5 @@
 import { garageWeather } from './garageWeather'
-import { seasons } from '../world/seasons'
+import { rainAmount, seasons } from '../world/seasons'
 import React, { useMemo, useRef, useLayoutEffect } from 'react'
 import * as T from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -121,7 +121,10 @@ export function GarageScene({ id, config, rotation, weatherId }) {
     gl.getDrawingBufferSize(mirror.material.uniforms.size.value)
     car.rotation.y =
       rotation.current.angle + (rotation.current.drag ? 0 : 0.058 * Math.sin(clock.elapsedTime * 0.28))
-    car.wipe(clock.elapsedTime, seasons[weatherId].wet, false)
+    const weather = seasons[weatherId]
+    const rain = rainAmount(weather.wet, weather.snow)
+    car.wipe(clock.elapsedTime, rain, false)
+    car.rain(clock.elapsedTime, rain)
     air.flakes.visible = false
     mirror.visible = false
     car.scale.y = -1
