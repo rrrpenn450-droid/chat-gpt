@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { position, sample, wrap, clamp, tunnel } from './track'
+import { position, sample, mod, clamp, tunnel } from './track'
 import { glow } from './textures'
 const rand = Math.random
 export function particles(root) {
@@ -13,7 +13,7 @@ export function particles(root) {
     return o
   }
   const petals = pool(
-    new T.PlaneGeometry(0.099, 0.054),
+    new T.CircleGeometry(0.039, 6),
     new T.MeshBasicMaterial({ color: 0xff9fbe, side: T.DoubleSide }),
     390,
   )
@@ -75,13 +75,17 @@ export function particles(root) {
         emit(c.clone(), new T.Vector3().randomDirection().multiplyScalar(rand() * 13), 1.85, tint)
     }
     tmp.scale.setScalar(1)
+    petals.material.color.set(g.snow > 0.4 ? 0xffffff : 0xff9fbe)
     weather.forEach(([x, y, z], i) => {
-      const wet = g.wet > 0.49,
+      const snow = g.snow > 0.4,
+        wet = g.wet > 0.49 && !snow,
         h = (y + 17 - ((t * (wet ? 26 : 1.75)) % 17)) % 17,
         twist = Math.sin(t * 3 + i)
-      tmp.position.copy(position(p.s + z, x + (wet ? 0 : twist * (z < 0 ? 2.54 : 0.7)), h))
+      const s = p.s + mod(z - p.s + 17, 46) - 17
+      tmp.position.copy(position(s, x + (wet ? 0 : twist * 0.68), h))
+      tmp.scale.set(snow ? 0.62 : 1, snow ? 0.89 : 1, 1)
       tmp.rotation.set(wet ? 0 : t + i, wet ? 0 : t * 2 + i, wet ? 0.117 : twist)
-      if (!tunnel(p.s)) put(wet ? rain : petals)
+      if (!tunnel(s) && (wet || snow || i < 180)) put(wet ? rain : petals)
     })
     if (dt > 0)
       for (let a of g.cars) {

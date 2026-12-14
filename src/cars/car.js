@@ -1,6 +1,9 @@
+import { windscreen } from './windscreen'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mesh, vec, plate, panel, tube, std, batch } from './geometry'
+import { details, shapeShell, loft } from './coachwork'
+import { driver } from './driver'
 import { wheels } from './wheels'
 import { surface, decal, canvas } from '../world/textures'
 const H = Math.PI / 2,
@@ -8,8 +11,8 @@ const H = Math.PI / 2,
 export function paintCar(car, { color, paint }) {
   const m = car.paint
   m.color.set(color)
-  m.roughness = [0.12, 0.19, 0.16, 0.68][paint]
-  m.metalness = [0.85, 0.94, 0.76, 0.35][paint]
+  m.roughness = [0.148, 0.204, 0.16, 0.68][paint]
+  m.metalness = [0.69, 0.86, 0.76, 0.35][paint]
   m.iridescence = paint === 2 ? 1 : 0
   m.clearcoat = paint === 3 ? 0.18 : 1
   m.map = paint === 3 ? surface('carbon').map : null
@@ -94,7 +97,7 @@ export function makeCar(model, options, cheap = false) {
   ]
   const profile = new T.CatmullRomCurve3(stations.map((a) => vec(...a.slice(0, 3)))),
     crown = new T.CatmullRomCurve3(stations.map((a) => vec(a[0], a[3], 0)))
-  const count = cheap ? 42 : 112
+  const count = cheap ? 60 : 160
   const rows = []
   for (let i = 0; i <= count; i++) {
     const { x: z, y: w, z: h } = curve(profile, i / count),
@@ -103,16 +106,24 @@ export function makeCar(model, options, cheap = false) {
       cut = d < 0.415 ? 0.357 + Math.sqrt(0.415 ** 2 - d ** 2) : 0.126
     const half = [
       [0, mid],
-      [0.44, mid - 0.009],
-      [0.57, mid - 0.023],
+      [0.36, mid - 0.005],
+      [0.49, mid - 0.012],
+      [0.57, mid - 0.024],
       [0.63, mid - 0.021],
-      [0.765 * w, h - 0.01],
+      [0.713 * w, mid * 0.34 + h * 0.66 - 0.012],
+      [0.765 * w, h - 0.005],
+      [0.84 * w, h + 0.005],
       [0.89 * w, h],
-      [0.966 * w, h - 0.024],
+      [0.94 * w, h - 0.012],
+      [0.966 * w, h - 0.025],
       [0.994 * w, h - 0.052],
       [w, Math.max(cut, h - 0.117)],
       [w - 0.01, Math.max(cut, h - 0.166)],
-      [w - 0.029, Math.max(cut, 0.392)],
+      [w - 0.022, Math.max(cut, 0.558)],
+      [w - 0.041, Math.max(cut, 0.452)],
+      [w - 0.039, Math.max(cut, 0.397)],
+      [w - 0.025, Math.max(cut, 0.346)],
+      [w - 0.014, Math.max(cut, 0.29)],
       [w - 0.016, Math.max(cut, 0.211)],
       [w - 0.036, cut],
       [0.76, cut - 0.008],
@@ -133,22 +144,40 @@ export function makeCar(model, options, cheap = false) {
   panel(
     body,
     paint,
-    center.map((row) => row.slice(0, 10)),
+    center.map((row) => row.slice(0, 16)),
   )
   panel(
     body,
     paint,
-    center.map((row) => row.slice(-10)),
+    center.map((row) => row.slice(-16)),
   )
   box(black, 1.52, 0.16, 2.25, 0, 0.342, -0.36)
   for (let s of signs) box(black, 0.142, 0.46, 2.25, s * 0.747, 0.6, -0.36)
   box(black, 1.55, 0.479, 0.302, 0, 0.646, -1.34)
-  for (const row of [rows[0], rows[count]])
-    panel(body, paint, [row, row.map(([x, y, z]) => [x, 0.139, z])])
+  for (const row of [rows[0], rows[count]]) {
+    const cap = row.slice(8, -8)
+    panel(body, paint, [
+      cap,
+      ...[0.92, 0.76, 0.53, 0.26, 0.06, 0].map((k) =>
+        cap.map(([x, y, z]) => [
+          x * (1 + 0.043 * Math.sin(k * 3.14)),
+          0.124 + k * (y - 0.124),
+          z + Math.sign(z) * 0.013 * Math.sin(k * 3.14),
+        ]),
+      ),
+    ])
+    for (const sign of signs) {
+      const f = sign === 1 ? row.slice(-9) : row.slice(0, 9).reverse()
+      panel(body, paint, [
+        f,
+        f.map(([x, y, z], i) => [f[0][0], 0.124 + (f[0][1] - 0.124) * (1 - i / 8), z]),
+      ])
+    }
+  }
   box(black, 1.59, 0.18, 4, 0, 0.218, 0)
-  const roof = [1.355, 1.159, 1.325, 1.269][model],
+  const roof = [1.322, 1.19, 1.313, 1.263][model],
     base = hyper ? 1.236 : 0.958
-  const roofRear = [-1.024, -0.864, -0.92, -0.92][model],
+  const roofRear = [-0.867, -0.82, -0.732, -0.78][model],
     roofFront = hyper ? 0.29 : 0.078
   // Curved windshield, rear glass, metal roof and A-pillars
   const section = (z, h, w, bow, bulge) =>
@@ -159,16 +188,16 @@ export function makeCar(model, options, cheap = false) {
   const cab = [
     section(base, 0.817, 0.835, 0.02, 0.105),
     section((base + roofFront) * 0.5, roof * 0.5 + 0.423, 0.766, 0.044, 0.091),
-    section(roofFront, roof - 0.073, 0.674, 0.06, 0.058),
-    section(roofFront - 0.107, roof - 0.042, 0.683, 0.049, 0.036),
-    section(-0.501, roof - 0.032, 0.681, 0.048, 0),
-    section(roofRear, roof - 0.079, 0.649, 0.051, -0.079),
+    section(roofFront, roof - 0.073, 0.64, 0.06, 0.058),
+    section(roofFront - 0.107, roof - 0.042, 0.655, 0.049, 0.036),
+    section(-0.501, roof - 0.032, 0.66, 0.048, 0),
+    section(roofRear, roof - 0.079, 0.615, 0.051, -0.079),
     section(-1.36, roof * 0.5 + 0.409, 0.702, 0.046, -0.06),
     section(hyper ? -1.731 : -1.907, 0.86, 0.814, 0.04, -0.079),
   ]
-  panel(body, glass, cab.slice(0, 3))
-  panel(body, hyper ? carbon : paint, cab.slice(2, 6))
-  panel(body, glass, cab.slice(5))
+  loft(body, glass, cab, cheap ? 2 : 6, 0, 2)
+  loft(body, hyper ? carbon : paint, cab, cheap ? 2 : 6, 2, 5)
+  loft(body, glass, cab, cheap ? 2 : 6, 5, 7)
   for (const i of [0, 2, 5, 7]) line(black, cab[i], 0.016)
   for (const s of signs) {
     const edge = cab.map((row) => row[s > 0 ? 18 : 0])
@@ -177,16 +206,10 @@ export function makeCar(model, options, cheap = false) {
       0.815 + 0.02 * Math.abs(z),
       z,
     ])
-    panel(
-      body,
-      glass,
-      edge.map((p, i) => [p, sill[i]]),
-    )
-    panel(
-      body,
-      paint,
-      edge.slice(5).map((p, i) => [p, [s * (0.817 + 0.08 * i), sill[i + 5][1], p[2] + 0.334]]),
-    )
+    const sides = edge.map((p, i) => [p, sill[i]])
+    loft(body, glass, sides, cheap ? 2 : 6, 0, 5)
+    loft(body, paint, sides, cheap ? 2 : 6, 5, 7)
+    line(black, sides[5], 0.014)
     line(black, sill, 0.02, true)
     line(black, edge, 0.03, true)
     line(
@@ -463,7 +486,19 @@ export function makeCar(model, options, cheap = false) {
     2.376,
   )
   // Tail, diffuser and exhaust
-  box(black, 1.759, 0.212, 0.077, 0, rear - 0.209, -2.323)
+  panel(
+    body,
+    black,
+    Array.from({ length: 41 }, (_, j) => {
+      const x = j / 20 - 1
+      return [
+        [x * 0.924, rear - 0.101, -2.308],
+        [x * 0.944, rear - 0.131, -2.36],
+        [x * 0.944, rear - 0.283, -2.36],
+        [x * 0.916, rear - 0.329, -2.32],
+      ]
+    }),
+  )
   box(carbon, 1.876, 0.195, 0.336, 0, 0.214, -2.223)
   for (let i = -3; i <= 3; i++) box(black, 0.025, 0.138, 0.419, i * 0.159, 0.138, -2.204, -0.145)
   const plateMat = new T.MeshBasicMaterial({
@@ -580,8 +615,24 @@ export function makeCar(model, options, cheap = false) {
         0.028,
       )
   }
+  details(car, model, cheap, {
+    black,
+    dark,
+    paint,
+    carbon,
+    silver,
+    lamp,
+    stop,
+    box,
+    ball,
+    line,
+    nose,
+    rear,
+  })
   if (!cheap) cockpit(car, box, ball, line, black, dark, paint)
   batch(body)
+  shapeShell(body, model)
+  if (!cheap) windscreen(car, cab, black, dark)
   body.add(...car.flames)
   car.flames.forEach((f) => (f.visible = false))
   wheels(car, model, cheap)
@@ -600,7 +651,18 @@ export function makeCar(model, options, cheap = false) {
     opacity: 0.95,
     depthWrite: false,
   })
-  mesh(car, new T.PlaneGeometry(6.48, 2.927), shadowMat, 0, 0.022, 0, -H, 0, H)
+  car.contact = mesh(car, new T.PlaneGeometry(6.97, 3.14), shadowMat, 0, 0.014, 0, -H, 0, H)
+  car.tyreShadows = car.wheels.map(({ pivot }) =>
+    mesh(
+      car,
+      new T.PlaneGeometry(0.68, 0.77),
+      shadowMat,
+      pivot.position.x,
+      0.019,
+      pivot.position.z,
+      -H,
+    ),
+  )
   return car
 }
 function cockpit(car, box, ball, line, black, dark, paint) {
@@ -621,21 +683,5 @@ function cockpit(car, box, ball, line, black, dark, paint) {
   const wheel = (car.steering = new T.Group())
   wheel.position.set(0.4, 0.846, 0.145)
   car.body.add(wheel)
-  mesh(wheel, new T.TorusGeometry(0.165, 0.021, 10, 36), black)
-  for (let p of [
-    [-0.16, 0.015, 0],
-    [0.16, 0.015, 0],
-    [0, -0.152, 0],
-  ])
-    tube(wheel, dark, [[0, 0, 0], p], 0.029)
-  mesh(wheel, new T.CylinderGeometry(0.061, 0.061, 0.054, 12), black, 0, 0, 0, H)
-  tube(
-    wheel,
-    paint,
-    [
-      [-0.021, 0.164, 0],
-      [0.021, 0.164, 0],
-    ],
-    0.022,
-  )
+  driver(car, wheel, black, dark, paint)
 }

@@ -13,26 +13,52 @@ import './ui/hud.css'
 import { RaceScene } from './world/RaceScene'
 import { HUD } from './ui/HUD'
 import { filters } from './ui/Photo'
+import { seasons } from './world/seasons'
 import { engine } from './sim/audio'
 import { createGame, recover } from './sim/physics'
+// A standalone HTML file can be opened in a browser with storage disabled.
+function loadSetup() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('fuji.spec') || 'null')
+    if (
+      Array.isArray(saved) &&
+      saved.length === 4 &&
+      saved.every((c) => Array.isArray(c?.tune) && c.tune.length === 4 && c.tune.every(Number.isFinite))
+    )
+      return saved
+  } catch {}
+  return defaults()
+}
 function App() {
   const [id, setId] = useState(0),
-    [config, set] = useState(
-      () => JSON.parse(localStorage.getItem('fuji.spec') || 'null') || defaults(),
-    ),
+    [config, set] = useState(loadSetup),
     [weatherId, weather] = useState(0),
     [quality, setQuality] = useState(1),
     [sound, audio] = useState(true),
     [panel, setPanel] = useState(''),
     [game, play] = useState(null)
+  const [level, levelState] = useState(1)
+  const setLevel = (v) => {
+    levelState(v)
+    if (game) game.level = v
+  }
+  const [assist, assistState] = useState(true)
+  const setAssist = (v) => {
+    assistState(v)
+    if (game) game.assist = v
+  }
   const rotation = useRef({ angle: 0 })
   const select = (i) => {
     setId((i + 4) % 4)
     rotation.current = { angle: 0 }
   }
   const update = (opt) => set((old) => old.map((v, i) => (i === id ? { ...v, ...opt } : v)))
-  useEffect(() => localStorage.setItem('fuji.spec', JSON.stringify(config)), [config])
-  const cycle = () => weather((i) => (i + 1) % 3),
+  useEffect(() => {
+    try {
+      localStorage.setItem('fuji.spec', JSON.stringify(config))
+    } catch {}
+  }, [config])
+  const cycle = () => weather((i) => (i + 1) % seasons.length),
     toggle = () => {
       if (!sound) engine.start()
       audio(!sound)
@@ -41,6 +67,8 @@ function App() {
   const start = () => {
     if (sound) engine.start()
     const g = createGame(id, config[id], weatherId)
+    g.level = level
+    g.assist = assist
     g.uid = performance.now()
     play(g)
   }
@@ -65,11 +93,16 @@ function App() {
         g.phase = 'pause'
       }
     } else if (g.phase === 'race' || g.phase === 'count') {
+      if (code === 'KeyT' || code === 'KeyC') {
+        g.messageUntil = g.elapsed + 1.9
+        g.changed = code
+      }
       if (code === 'KeyT') {
-        g.weather = (g.weather + 1) % 3
+        g.weather = (g.weather + 1) % seasons.length
         weather(g.weather)
       }
       if (code === 'KeyC') g.cam = (g.cam + 1) % 4
+      if (code === 'KeyM') g.wideMap = !g.wideMap
       if (code === 'KeyR') recover(g)
     }
     refresh()
@@ -113,6 +146,10 @@ function App() {
   })
   const photo = game?.phase === 'photo'
   const props = {
+    level,
+    setLevel,
+    assist,
+    setAssist,
     game,
     exit,
     refresh,
@@ -145,6 +182,8 @@ function App() {
                   'none',
                   'brightness(.67) hue-rotate(-8deg) saturate(1.34)',
                   'saturate(.74) brightness(.98)',
+                  'brightness(.78) saturate(.72)',
+                  'saturate(.72) brightness(1.09)',
                 ][weatherId],
         }}
         gl={{

@@ -100,7 +100,7 @@ export class Engine {
       p.slip ? 0.68 : 0,
       p.gravel ? 0.76 : 0,
       g.boost ? 0.66 : g.gas ? g.rpm / 46000 : 0,
-      g.wet * 0.2 + p.v * 0.0015,
+      g.wet * 0.2 + Math.abs(p.v) * 0.0015,
     ]
     this.noise.forEach((n, i) => to(n.gain, levels[i]))
     if (this.gas && !g.gas && p.v > 21) this.burst('blow')

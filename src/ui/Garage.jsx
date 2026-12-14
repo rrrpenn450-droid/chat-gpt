@@ -9,13 +9,16 @@ import {
   VolumeX,
   Settings,
   Sun,
+  CloudLightning,
+  Snowflake,
   CloudRain,
   CloudFog,
   X,
   RotateCcw,
 } from 'lucide-react'
 import { autos, colors, paints, knobs } from '../cars/specs'
-export const weather = ['Золотой час', 'Ночной ливень', 'Утренний туман']
+import { weatherNames as weather } from '../world/seasons'
+export { weather }
 export function Logo() {
   return (
     <div className="logo">
@@ -49,7 +52,16 @@ export function Modal({ title, close, children, side = false }) {
     </div>
   )
 }
-export function SettingsPanel({ quality, setQuality, sound, toggle }) {
+export function SettingsPanel({
+  quality,
+  setQuality,
+  sound,
+  toggle,
+  assist,
+  setAssist,
+  level,
+  setLevel,
+}) {
   return (
     <>
       <h4>Качество графики</h4>
@@ -63,12 +75,30 @@ export function SettingsPanel({ quality, setQuality, sound, toggle }) {
       <button className="sub" onClick={toggle}>
         {sound ? <Volume2 /> : <VolumeX />} Звук {sound ? 'включён' : 'выключен'}
       </button>
+      <h4>Соперники</h4>
+      <div className="choices">
+        {['Новички', 'Спорт', 'Профи'].map((v, i) => (
+          <button key={i} className={level === i ? 'on' : ''} onClick={() => setLevel(i)}>
+            {v}
+          </button>
+        ))}
+      </div>
+      <h4>Рулевое управление</h4>
+      <div className="choices">
+        {['С помощью', 'Без помощи'].map((v, i) => (
+          <button key={i} className={assist === !i ? 'on' : ''} onClick={() => setAssist(!i)}>
+            {v}
+          </button>
+        ))}
+      </div>
       <h4>Управление</h4>
       <div className="keys">
         {[
           ['WASD / ↑↓←→', 'Управление'],
           ['Пробел', 'Ручник'],
           ['Shift', 'Нитро'],
+          ['S / ↓', 'Тормоз и задний ход'],
+          ['M', 'Карта'],
           ['R', 'На трассу'],
           ['C', 'Камера'],
           ['T', 'Погода'],
@@ -101,7 +131,7 @@ export function Garage(props) {
   } = props
   const a = autos[id],
     opt = config[id],
-    Icon = [Sun, CloudRain, CloudFog][weatherId]
+    Icon = [Sun, CloudRain, CloudFog, CloudLightning, Snowflake][weatherId]
   const close = () => setPanel('')
   return (
     <main className="garage">

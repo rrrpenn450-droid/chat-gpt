@@ -15,50 +15,12 @@ import {
 import { Button, Modal, SettingsPanel, weather } from './Garage'
 import { Photo } from './Photo'
 import { autos } from '../cars/specs'
-import { sample, route } from '../world/track'
-const map = route
-  .filter((_, i) => !(i % 12))
-  .map(({ p }) => [-p.x, -p.z].join(','))
-  .join(' ')
+import { MiniMap } from './Map'
 export const format = (s) => {
   const t = Math.round(s * 100)
   return !Number.isFinite(t)
     ? '–:––.––'
     : Math.floor(t / 6000) + ':' + ((t % 6000) / 100).toFixed(2).padStart(5, '0')
-}
-function MiniMap({ g }) {
-  return (
-    <svg className="map" viewBox="-58 -700 810 1000">
-      <polygon points={map} stroke="#080f21b0" strokeWidth="57" fill="none" />
-      <polygon points={map} stroke="white" strokeWidth="23" fill="none" />
-      {g.cars
-        .slice()
-        .reverse()
-        .map((a) => {
-          let { p, f } = sample(a.s)
-          return a === g.p ? (
-            <path
-              key={a.name}
-              fill="#ff2144"
-              stroke="white"
-              strokeWidth="6"
-              d="M0 -47 L33 36 L0 21 L-33 36Z"
-              transform={`translate(${-p.x} ${-p.z}) rotate(${(Math.atan2(-f.x, f.z) * 180) / Math.PI})`}
-            />
-          ) : (
-            <circle
-              key={a.name}
-              fill="#171c2d"
-              stroke="#fff"
-              strokeWidth="7"
-              cx={-p.x}
-              cy={-p.z}
-              r="18"
-            />
-          )
-        })}
-    </svg>
-  )
 }
 function Speed({ g }) {
   return (
@@ -97,7 +59,7 @@ function Speed({ g }) {
         </g>
       </svg>
       <b>{g.gear}</b>
-      <strong>{Math.round(g.p.v * 3.6)}</strong>
+      <strong>{Math.round(Math.abs(g.p.v) * 3.6)}</strong>
       <small>КМ/Ч</small>
       <div className="boost">
         <Zap />
@@ -214,6 +176,13 @@ export function HUD(props) {
             <Icon />
           </Button>
         ))}
+        {g.elapsed < g.messageUntil && (
+          <small className="feedback">
+            {g.changed === 'KeyT'
+              ? weather[g.weather]
+              : ['Сзади', 'Капот', 'Из салона', 'С высоты'][g.cam]}
+          </small>
+        )}
       </div>
       {(g.phase === 'count' || g.time < 0.9) && (
         <div className="count" key={Math.ceil(g.count)}>
@@ -231,10 +200,11 @@ export function HUD(props) {
         </div>
       )}
       {g.p.v > 77.78 && <div className="streaks" />}
-      <MiniMap g={g} />
+      <MiniMap g={g} action={action} />
       <Speed g={g} />
       <div className="hints">
-        <kbd>WASD</kbd> Руль и газ <kbd>Shift</kbd> Нитро <kbd>Пробел</kbd> Ручник <kbd>R</kbd> Возврат
+        <kbd>WASD</kbd> Руль и газ <kbd>S</kbd> Тормоз / назад <kbd>Shift</kbd> Нитро <kbd>Пробел</kbd>{' '}
+        Ручник <kbd>R</kbd> Возврат
       </div>
       <div className="touch">
         {[

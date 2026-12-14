@@ -21,6 +21,10 @@ export function cameraView(cam, g, car, dt) {
       .add(center)
     cam.lookAt(center)
     fov = photo.fov
+  } else if (p.v < -0.2 && g.cam !== 3) {
+    cam.position.copy(position(s + 6.85, p.x, 2.4 + p.y))
+    cam.lookAt(position(s - 5, p.x - p.yaw * 1.95, 0.51 + p.y))
+    fov = 59
   } else if (g.cam === 3 && !tunnel(p.s)) {
     cam.position.copy(position(s - 16, p.x * 0.5, 27))
     cam.lookAt(position(s + 12, p.x * 0.6, 0))
@@ -28,18 +32,22 @@ export function cameraView(cam, g, car, dt) {
   } else if (g.cam === 1 || g.cam === 2) {
     cam.position.copy(
       car.body.localToWorld(
-        g.cam === 1 ? new T.Vector3(0, 1.02, 1.123) : new T.Vector3(0.393, 1.051, -0.292),
+        g.cam === 1
+          ? new T.Vector3(0, 1.02, 1.123)
+          : new T.Vector3(0.4, g.id === 1 ? 1.014 : 1.074, -0.327),
       ),
     )
-    cam.quaternion.copy(car.quaternion)
+    cam.quaternion.copy(car.quaternion).multiply(car.body.quaternion)
     cam.rotateY(Math.PI)
-    cam.rotateX(-0.048)
+    cam.rotateX(-0.055)
     fov = (g.cam === 1 ? 67 : 79) + p.v * 0.111
   } else {
     const rear = 7.65 + Math.max(0, 1 - cam.aspect) * 4.3 + p.v * 0.021 + (g.boost ? 0.8 : 0),
-      x = p.x + p.yaw * 1.92
-    cam.position.copy(position(s - rear, clamp(x, -8.84, 8.84), 2.82 + p.v * 0.005 + p.y * 0.76))
-    cam.lookAt(position(s + 5.9, p.x + p.yaw * 3.1, 0.43 + p.y * 0.64))
+      x = p.x - p.yaw * 3.8
+    cam.position.copy(
+      position(s - rear, clamp(x, -8.84, 8.84), 2.56 + p.v * 0.004 + p.y * 0.76 + p.heave * 0.37),
+    )
+    cam.lookAt(position(s + 5.9, p.x + p.yaw * 4.5, 0.55 + p.y * 0.64 + p.heave * 0.53))
     cam.rotateZ(-p.roll * 0.49)
     fov = 53 + p.v * 0.15 + (g.boost ? 7 : 0)
   }

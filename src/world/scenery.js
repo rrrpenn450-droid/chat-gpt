@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { sample, position, length, curb, tunnel, bridge, ramp, coneSites } from './track'
+import { landscape } from './landscape'
+import { grove, pineMaterial } from './grove'
 import { surface, decal } from './textures'
 const { PI } = Math
 const paint = (color, map, roughness = 0.85) =>
@@ -54,10 +56,10 @@ export function makeWorld(tree) {
     tmp = new T.Object3D()
   let seed = 68
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const roof = new T.CylinderGeometry(0.13, 0.707, 1, 4)
   const cube = new T.BoxGeometry(),
     cylinder = new T.CylinderGeometry(0.5, 0.5, 1, 10),
     plane = new T.PlaneGeometry(),
-    pine = new T.ConeGeometry(0.5, 1, 7),
     rock = new T.DodecahedronGeometry(0.63, 0)
   const road = paint(0xffffff, 'road', 0.94)
   road.metalness = 0.23
@@ -70,13 +72,15 @@ export function makeWorld(tree) {
     light = unlit(new T.Color(2.4, 1.8, 1.5))
   const steel = paint(0x353942),
     wood = paint(0xffffff, 'wood'),
-    leaf = paint(0x244439),
+    leaf = pineMaterial(),
     bark = paint(0x3e3131),
     grass = paint(0x51583f, 'rock')
+  const trees = grove(tree)
   const sakura = new T.MeshLambertMaterial({ map: tree, side: T.DoubleSide, alphaTest: 0.49 })
   const banner = graphics('///  FUJI RUSH', 'white', '#e91043'),
     chevron = graphics('❯❯❯', '#f6f2de', '#201c27', 512),
     check = graphics('FUJI   //   RUSH', '#ffffff', '#151727')
+  const crowd = [0xa72e44, 0xacc4cf, 0x383c50, 0x324769, 0xc17c4d, 0xc3b887].map((c) => paint(c))
   const grid = unlit(0xffffff)
   grid.map = decal(
     'start',
@@ -103,7 +107,7 @@ export function makeWorld(tree) {
     map.get(geo).push(tmp.matrix.clone())
   }
   const box = (...args) => add(cube, ...args)
-  const n = 1450
+  const n = 1452
   strip(
     root,
     road,
@@ -147,11 +151,9 @@ export function makeWorld(tree) {
     ],
     18,
   )
-  strip(root, concrete, start + 18, start + 18.01, 1, () => [
-    [-7.62, 0],
-    [7.62, 0],
-    [7.62, 1.38],
-    [-7.62, 1.38],
+  strip(root, concrete, start + 18, start + 18.01, 1, (s) => [
+    [-7.62, s > start + 18 ? 0 : 1.398],
+    [7.62, s > start + 18 ? 0 : 1.398],
   ])
   strip(root, paint(0x887f85, 'concrete'), length * 0.37, length * 0.472, 164, () => [
     [-11, 0],
@@ -163,11 +165,43 @@ export function makeWorld(tree) {
     [10, 5],
     [11, 0],
   ])
+  for (let j = 0; j < 20; j++) {
+    const s = length * (0.375 + j * 0.00485)
+    box(cliff, s, 0, 12, 24, 5.75, 16)
+    add(rock, cliff, s, 0, 19, 29, 15, 28, rand())
+  }
   for (let side of [-1, 1]) {
     const X = (d) => side * d
     strip(root, gravel, 0, length, n, () => [
       [X(7.65), 0],
       [X(10.43), -0.003],
+    ])
+    // Continuous extrusions keep the barriers joined around the outside of tight hairpins.
+    strip(
+      root,
+      concrete,
+      0,
+      length,
+      n,
+      () => [
+        [X(10.03), -0.11],
+        [X(10.03), 0.36],
+        [X(10.128), 0.63],
+        [X(10.128), 0.942],
+        [X(10.62), 0.942],
+        [X(10.62), -0.11],
+      ],
+      4.2,
+    )
+    strip(root, steel, 0, length, n, () => [
+      [X(10.142), 0.933],
+      [X(10.142), 1.08],
+      [X(10.53), 1.08],
+      [X(10.53), 0.933],
+    ])
+    strip(root, blue, length * 0.665, length * 0.759, 164, () => [
+      [X(10.33), 4.055],
+      [X(10.33), 4.21],
     ])
     for (let i = 0; i < n; i += 3) {
       let s = (i * length) / n,
@@ -187,13 +221,13 @@ export function makeWorld(tree) {
           ],
           3.06,
         )
-      box(concrete, s, X(10.34), 0.459, 0.59, 0.947, d + 0.21)
-      box(steel, s, X(10.33), 1.01, 0.36, 0.15, d + 0.2)
-      box(i % 2 ? pink : light, s, X(10.021), 0.69, 0.06, 0.134, 0.55)
+      box(i % 2 ? pink : light, s, X(10.105), 0.69, 0.077, 0.134, 0.55)
       if (bridge(s)) {
-        box(concrete, s, X(8), -25, 1.4, 49, 1.58)
+        if (i % 12 === 0) {
+          box(concrete, s, X(7.5), -26, 3.8, 51, 3.45)
+          box(concrete, s, X(5.2), -2.37, 9.3, 2.52, 4.1)
+        }
         if (i % 12 === 0) box(steel, s, X(10.39), 2.1, 0.24, 4.2, 0.25)
-        box(blue, s, X(10.39), 4.13, 0.19, 0.16, d + 0.23)
         continue
       }
       if (tunnel(s)) {
@@ -201,21 +235,36 @@ export function makeWorld(tree) {
           box(x < 6 ? light : blue, s, X(x), x < 6 ? 7.92 : 1.55, 0.29, 0.135, d - 0.65)
         continue
       }
-      box(grass, s, X(24), -2.37, 27, 4.5, d + 3)
+      box(grass, s, X(14.86), -2.37, 9.3, 4.5, d + 3)
+      if ((s > 460 && s < 796 && side < 0) || (s > 2450 && s < 2740 && side > 0)) continue
       let cut = (side > 0 && s > 330 && s < 1850) || (side < 0 && s > 1930 && s < 2340)
       if (cut) {
-        add(rock, cliff, s, X(23 + rand() * 5), 3, 18, 14 + rand() * 27, 18, rand(), rand() * 0.28)
+        for (let m = 0; m < 3; m++)
+          add(
+            rock,
+            cliff,
+            s + rand() * 3,
+            X(18 + rand() * 5 + m * 2),
+            m * 3,
+            9 + rand() * 4,
+            7 + rand() * 12,
+            12,
+            rand(),
+            rand() * 0.28,
+          )
       }
       if (((s > 76 && s < length - 75) || side < 0) && rand() > 0.19) {
         const x = X(13.9 + rand() * 4),
           h = 7 + rand() * 7
         if (rand() > 0.36 || s < 300 || s > length - 150) {
-          for (let j of [0, 1])
-            add(plane, sakura, s, x, h * 0.5 - 0.4, h * 1.23, h, 1, j * PI * 0.5 + rand() * 0.23)
+          let a = rand() * 6.28
+          add(trees.limbs, trees.bark, s, x, -0.32, h, h, h, a)
+          add(trees.crown, trees.blossom, s, x, -0.32, h, h, h, a)
+          add(plane, sakura, s, x, h * 0.49 - 0.175, h * 1.14, h, 1, a)
+          add(plane, sakura, s, x, h * 0.49 - 0.175, h * 1.16, h, 1, a + 1.57)
         } else {
           add(cylinder, bark, s, x, 3, 0.43, 7, 0.43)
-          for (let j = 0; j < 3; j++)
-            add(pine, leaf, s, x, h * (0.45 + j * 0.21), 6 - j, h * 0.71, 6 - j, rand())
+          add(trees.pine, leaf, s, x, 0.95, h, h, h, rand() * 3)
         }
       }
       if (i % 15 === 0) {
@@ -236,9 +285,9 @@ export function makeWorld(tree) {
       let s = length - 45 + i * 21
       if (side > 0) {
         for (let j = 0; j < 5; j++) {
-          box(steel, s, X(12 + j * 1.29), 0.8 + j * 0.56, 1.35, 1.66 + j * 1.1, 21)
+          box(steel, s, X(12 + j * 1.29), 0.8 + j * 0.418, 1.35, 1.66 + j * 0.835, 21)
           for (let k = 0; k < 19; k++) {
-            let m = [pink, blue, steel, light][Math.floor(rand() * 4)]
+            let m = crowd[Math.floor(rand() * crowd.length)]
             add(
               cylinder,
               m,
@@ -261,27 +310,49 @@ export function makeWorld(tree) {
       add(plane, banner, s, X(10.039), 0.589, 6.17, 0.77, 1, side * PI * 0.5)
     }
   }
-  // Forest and foothills below the elevated road
-  for (let i = 0; i < 240; i++) {
-    const angle = i * 2.4
-    tmp.position.set(
-      -325 + Math.cos(angle) * (700 + rand() * 600),
-      -81,
-      175 + Math.sin(angle) * (780 + rand() * 630),
-    )
-    tmp.scale.set(253, 95 + rand() * 135, 247)
-    tmp.rotation.set(0, angle, 0)
-    tmp.updateMatrix()
-    items.get(cliff).get(rock).push(tmp.matrix.clone())
+  const hills = landscape(root, rand)
+  // Lakeside shrines. Progressive setbacks and flared eaves define each storey.
+  const lantern = unlit(new T.Color(2.4, 1.08, 0.28))
+  for (const [s, side] of [
+    [162, -1],
+    [476, 1],
+    [917, -1],
+    [1645, 1],
+    [2430, 1],
+    [2728, -1],
+  ]) {
+    const x = side * 28
+    box(concrete, s, x, -9, 12, 20, 12)
+    for (let i = 0; i < 5; i++) {
+      const y = 2 + i * 3.69,
+        w = 8 - i * 0.81
+      box(wood, s, x, y + 1, w, 3.8, w)
+      for (let j of [-1, 1])
+        for (let q = -1; q <= 1; q++) {
+          box(lantern, s + q * w * 0.254, x + j * (w * 0.5 + 0.02), y + 1, w * 0.01, 1.64, w * 0.174)
+          box(lantern, s + j * (w * 0.5 + 0.04), x + q * w * 0.254, y + 1, w * 0.174, 1.64, w * 0.012)
+        }
+      box(steel, s, x, y + 2.55, w + 3, 0.345, w + 3)
+      add(roof, steel, s, x, y + 3.75, w + 3, 2.4, w + 3, Math.PI * 0.25)
+      for (let j of [-1, 1]) box(wood, s, x + j * (w * 0.51), y + 2.32, 0.28, 0.22, w + 3)
+    }
+    add(cylinder, steel, s, x, 24, 0.25, 7, 0.25)
+    for (let k = 0; k < 6; k++)
+      add(cylinder, lantern, s, x, 22 + k * 0.65, 0.95 - k * 0.1, 0.125, 0.95 - k * 0.1)
   }
-  const valley = new T.Mesh(new T.PlaneGeometry(3400, 3400), paint(0x36474a))
-  valley.rotation.x = -PI / 2
-  valley.position.y = -44
-  root.add(valley)
+  for (const side of [-1, 1])
+    for (let i = 0; i < 35; i++) {
+      const s = 2350 + i * 4.25,
+        x = side * 10.6
+      box(steel, s, x, 2.47, 0.1, 4.94, 0.1)
+      add(cylinder, lantern, s, x - side * 0.55, 4.41, 0.63, 0.94, 0.63)
+      box(steel, s, x - side * 0.23, 4.97, 1, 0.1, 0.1)
+      add(cylinder, wood, s, x - side * 0.55, 3.93, 0.44, 0.093, 0.44)
+    }
   for (const s of [118, 138, 158, 875, 1995, 2598, 2622]) {
     for (let side of [-1, 1]) {
-      add(cylinder, wood, s, side * 9.12, 5.75, 0.87, 11.5, 0.87, 0, -side * 0.035)
-      add(cylinder, steel, s, side * 9.28, 0.8, 1.12, 1.6, 1.12)
+      add(cylinder, wood, s, side * 9.914, 5.75, 0.87, 11.5, 0.87, 0, -side * 0.035)
+      add(cylinder, steel, s, side * 10.075, 0.8, 1.12, 1.6, 1.12)
       box(wood, s, side * 10.56, 11.54, 4.85, 0.789, 1, 0, side * 0.138)
       box(steel, s, side * 10.56, 12.05, 4.96, 0.28, 1.24, 0, side * 0.138)
     }
@@ -293,10 +364,10 @@ export function makeWorld(tree) {
   for (let i = 0; i < 12; i++) {
     let s = (i * length) / 12
     for (let side of [-1, 1]) {
-      box(steel, s, side * 9.05, 4, 0.853, 8.1, 1.26)
-      for (let j of [-1, 1]) box(i % 2 ? blue : pink, s + j * 0.648, side * 9.07, 4, 0.38, 8, 0.097)
+      box(steel, s, side * 9.812, 4, 0.853, 8.1, 1.26)
+      for (let j of [-1, 1]) box(i % 2 ? blue : pink, s + j * 0.648, side * 9.812, 4, 0.38, 8, 0.097)
     }
-    box(steel, s, 0, 7.92, 19.1, 1.981, 1.29)
+    box(steel, s, 0, 7.92, 20.52, 1.981, 1.29)
     add(plane, i % 2 ? check : banner, s - 0.67, 0, 7.96, 12.46, 1.94, 1, PI)
     box(i % 2 ? blue : pink, s - 0.662, 0, 6.916, 19, 0.097, 0.139)
   }
@@ -345,5 +416,5 @@ export function makeWorld(tree) {
       inst.instanceMatrix.needsUpdate = true
     }
   }
-  return { root, road, bulbs, cones, cull }
+  return { root, road, bulbs, cones, cull, hills, trees, grass, leaf, sakura }
 }

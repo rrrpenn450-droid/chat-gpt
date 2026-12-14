@@ -664,3 +664,66 @@
     backdrop-filter: blur(16px);
   }
 }
+.hud .navigator {
+  position: absolute;
+  left: 2.4vw;
+  bottom: 3.3vh;
+  width: min(28vh, 21vw);
+  display: grid;
+  place-items: center;
+  gap: 0;
+  filter: drop-shadow(0 3px 6px #0006);
+  background: none;
+  border: none;
+  backdrop-filter: none;
+}
+.navigator svg {
+  width: 100%;
+  height: auto;
+}
+.navigator span {
+  margin-top: -1.22em;
+  background: #0d1523dc;
+  border-radius: 20px;
+  letter-spacing: 0.07em;
+  color: white;
+  text-transform: uppercase;
+  font-size: clamp(8px, 0.72vw, 14px);
+  padding: 0.5em 1em;
+  font-weight: 720;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .hud .navigator {
+    bottom: 20%;
+  }
+}
+@media (max-aspect-ratio: 93/100) {
+  .hud .navigator {
+    width: 35vw;
+    bottom: 15%;
+  }
+}
+.sky3 {
+  filter: saturate(0.48) brightness(0.66);
+}
+.sky4 {
+  filter: grayscale(0.4) brightness(1.14) contrast(0.84);
+}
+
+.raceTools .feedback {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.66em);
+  padding: 0.62em 1em;
+  background: #101927df;
+  border-right: 3px solid var(--accent);
+  color: white;
+  font-size: clamp(10px, 0.87vw, 17px);
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+}
+.navigator span.caution {
+  background: #d81236;
+  white-space: nowrap;
+  letter-spacing: 0;
+}

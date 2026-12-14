@@ -14,7 +14,7 @@ import * as T from 'three'
 import { makeWorld } from './scenery'
 import { climate } from './weather'
 import { makeCar } from '../cars/car'
-import { sample, position, length } from './track'
+import { sample, position, length, orientation, ramp, tunnel } from './track'
 import { tick } from '../sim/physics'
 import { engine } from '../sim/audio'
 import { cameraView } from './cameras'
@@ -23,20 +23,33 @@ import { dispose } from '../ui/GarageScene'
 function displayCar(o, a, g, i) {
   o.visible =
     !i || (i && Math.abs(a.s - g.p.s) % length < 210) || Math.abs(a.s - g.p.s) % length > length - 210
-  o.position.copy(position(a.s, a.x, a.y + 0.018))
-  o.quaternion.copy(sample(a.s).q)
+  if (!o.visible) return
+  o.position.copy(position(a.s, a.x, a.y + 0.001))
+  const height = Math.max(0, a.y - ramp(a.s))
+  o.contact.position.y = 0.018 - height
+  o.contact.material.opacity = 0.98 / (1 + height * 1.8)
+  o.contact.rotation.x = -Math.PI * 0.5 - (ramp(a.s) ? 0.078 : 0)
+  o.tyreShadows.forEach((v, j) => {
+    v.visible = !a.airborne
+    v.position.y = a.wheels[j] + 0.018
+  })
+  o.reverseLight.color.setRGB(a.v < 0 ? 3 : 0.1, a.v < 0 ? 3 : 0.1, a.v < 0 ? 4 : 0.1)
+  orientation(a.s, o.quaternion)
   o.rotateY(-a.yaw)
   const w = a.wheels
-  o.body.position.y = (w[0] + w[1] + w[2] + w[3]) * 0.25
-  o.body.rotation.z = a.roll + (w[2] + w[3] - w[0] - w[1]) * 0.25
-  o.body.rotation.x = a.pitch + (w[0] + w[2] - w[1] - w[3]) * 0.17
-  if (o.steering) o.steering.rotation.z = g.steer * 1.41
+  o.body.position.y = a.heave
+  o.body.rotation.z = a.bank + a.roll
+  o.body.rotation.x = a.pitch + a.slope
+  o.pose?.(
+    Math.max(-1.32, Math.min(1.32, a.turn * 3 + g.steer * 0.68)),
+    g.cam === 2 && g.phase !== 'photo',
+  )
   if (o.wing && a.id === 1) o.wing.rotation.x = a.brake ? -1.27 : -a.v * 0.0037
   o.disc.emissive.set(0xff2303).multiplyScalar(i ? +a.brake : 2 * g.heat)
   o.stop.color.setRGB(a.brake ? 6 : 1.55, 0.007, 0.021)
   o.wheels.forEach(({ pivot, spin, front }, j) => {
-    pivot.rotation.y = front > 0 ? (i ? -a.yaw : -g.steer * (a.id === 3 ? 0.67 : 0.32)) : 0
-    pivot.position.y = 0.36 + w[j]
+    pivot.rotation.y = front > 0 ? -a.turn : 0
+    pivot.position.y = 0.362 + w[j]
     spin.rotation.x = a.spin
   })
   o.flames.forEach((f) => {
@@ -44,6 +57,7 @@ function displayCar(o, a, g, i) {
     f.scale.y = 0.68 + 0.33 * Math.sin(g.elapsed * 80)
   })
   if (!i) {
+    o.wipe(g.elapsed, tunnel(a.s) ? 0 : g.wet, g.cam === 2 && g.phase !== 'photo' && a.v >= 0)
     if (g.cam === 2 && o.dashboard) {
       const ctx = o.dashboard.image.getContext('2d')
       ctx.fillStyle = '#070c14'
@@ -54,7 +68,7 @@ function displayCar(o, a, g, i) {
       }
       ctx.font = 'bold 72px monospace'
       ctx.fillStyle = 'white'
-      ctx.fillText(String(Math.round(a.v * 3.6)).padStart(3, '0'), 20, 113)
+      ctx.fillText(String(Math.round(Math.abs(a.v) * 3.6)).padStart(3, '0'), 20, 113)
       ctx.fillStyle = '#42deff'
       ctx.font = 'bold 26px sans-serif'
       ctx.fillText('KM/H', 166, 110)

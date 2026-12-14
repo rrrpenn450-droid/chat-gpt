@@ -1,3 +1,5 @@
+import { garageWeather } from './garageWeather'
+import { seasons } from '../world/seasons'
 import React, { useMemo, useRef, useLayoutEffect } from 'react'
 import * as T from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -21,12 +23,13 @@ function lights(scene) {
   rim.position.set(-5, 3, -4)
   scene.add(sun, rim, new T.HemisphereLight(0xfffaff, 0x8990aa, 1.52))
 }
-export function GarageScene({ id, config, rotation }) {
+export function GarageScene({ id, config, rotation, weatherId }) {
   const { gl, scene, camera, size } = useThree(),
     img = useTexture('/fuji.webp').image
   const cars = useMemo(() => autos.map((a, i) => makeCar(i, config[i])), [])
   const car = cars[id],
     stage = useMemo(() => new T.Group(), [])
+  const air = useMemo(garageWeather, [])
   const rt = useMemo(() => new T.WebGLRenderTarget(640, 360), [])
   const mirror = useMemo(
     () =>
@@ -52,6 +55,7 @@ export function GarageScene({ id, config, rotation }) {
     scene.environment = env.texture
     scene.environmentIntensity = 1.44
     lights(stage)
+    stage.add(air.flakes)
     scene.add(stage)
     mirror.rotation.x = -Math.PI / 2
     mirror.position.y = -0.015
@@ -117,6 +121,8 @@ export function GarageScene({ id, config, rotation }) {
     gl.getDrawingBufferSize(mirror.material.uniforms.size.value)
     car.rotation.y =
       rotation.current.angle + (rotation.current.drag ? 0 : 0.058 * Math.sin(clock.elapsedTime * 0.28))
+    car.wipe(clock.elapsedTime, seasons[weatherId].wet, false)
+    air.flakes.visible = false
     mirror.visible = false
     car.scale.y = -1
     gl.setRenderTarget(rt)
@@ -124,6 +130,8 @@ export function GarageScene({ id, config, rotation }) {
     gl.setRenderTarget(null)
     car.scale.y = 1
     mirror.visible = true
+    air.flakes.visible = true
+    air.update(clock.elapsedTime, weatherId)
   })
   return null
 }

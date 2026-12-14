@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { length, sample, position, curve, bridge, tunnel } from '../src/world/track.js'
 import { createGame, tick, recover } from '../src/sim/physics.js'
+import { brakingHint } from '../src/sim/vehicle.js'
 import { defaults } from '../src/cars/specs.js'
 const race = (id = 0, w = 0) => createGame(id, defaults()[id], w)
 function run(g, seconds) {
@@ -22,8 +23,15 @@ test('Каждый класс разгоняется, тормозит и вос
     run(g, 3)
     assert.ok(g.p.v > 34 && g.nitro < 0.62)
     g.keys = { KeyS: true }
-    run(g, 4)
+    for (let n = 0; n < 400 && g.p.v > 0; n++) tick(g, 0.01)
     assert.equal(g.p.v, 0)
+    const stop = g.p.s
+    run(g, 1.3)
+    assert.equal(g.gear, 'R')
+    assert.ok(g.p.v < 0 && g.p.s < stop)
+    g.keys = { KeyW: true }
+    run(g, 1.5)
+    assert.ok(g.p.v > 0)
     recover(g)
     assert.equal(g.p.x, 0)
   }
@@ -37,7 +45,7 @@ test('Пауза фоторежима останавливает всю физи
   assert.deepEqual(g, before)
 })
 test('Три круга, времена, соперники и финиш', () => {
-  for (let weather = 0; weather < 3; weather++) {
+  for (let weather = 0; weather < 5; weather++) {
     const g = race(0, weather)
     g.keys.KeyW = true
     for (let i = 0; i < 30000 && g.phase !== 'finish'; i++) {
@@ -87,4 +95,107 @@ test('Смена погоды плавная, машина отрывается 
   run(g, 0.48)
   assert.ok(g.p.y > 1.4)
   assert.ok(g.air > 0.1)
+})
+test('При движении назад вычитается дистанция, за линией старта не засчитывается круг', () => {
+  const g = race()
+  g.phase = 'race'
+  g.p.s = 1
+  g.keys.ArrowDown = true
+  run(g, 3)
+  assert.ok(g.p.s < 0 && g.p.spin < 0)
+  assert.equal(g.lap, 1)
+  g.keys = { KeyW: true }
+  run(g, 5)
+  assert.equal(g.lap, 1)
+})
+test('Каждое колесо следует покрытию, колебания кузова затухают', () => {
+  const g = race()
+  g.phase = 'race'
+  g.p.s = 300
+  g.p.x = 6.55
+  run(g, 0.03)
+  assert.ok(g.p.wheels[2] > 0.05 && g.p.wheels[0] === 0)
+  assert.ok(g.p.heave < g.p.wheels[2] * 0.5)
+  g.p.x = 0
+  run(g, 1)
+  assert.ok(Math.abs(g.p.heave) < 0.0001)
+})
+test('Отключение помощи оставляет траекторию под контролем водителя', () => {
+  const g = race()
+  g.phase = 'race'
+  g.assist = false
+  g.p.s = 300
+  g.p.v = 30
+  run(g, 0.38)
+  assert.ok(Math.abs(g.p.yaw) > 0.04)
+})
+
+test('ИИ освобождает место для манёвра и объезжает остановившийся автомобиль', () => {
+  const g = race()
+  g.phase = 'race'
+  g.cars.length = 2
+  const a = g.cars[1]
+  a.s = 109
+  g.p.s = 115
+  g.p.x = a.x = 0
+  let reverse = false
+  for (let i = 0; i < 850; i++) {
+    tick(g, 0.01)
+    if (a.v < 0) reverse = true
+  }
+  assert.equal(reverse, true)
+  assert.ok(a.s > g.p.s + 10)
+  assert.equal(g.p.s, 115)
+})
+test('Если сзади есть машина, соперник не сдаёт назад', () => {
+  const g = race()
+  g.phase = 'race'
+  g.cars.length = 3
+  const a = g.cars[1],
+    b = g.cars[2]
+  a.s = 109
+  b.s = 103
+  g.p.s = 115
+  g.p.x = a.x = b.x = 0
+  for (let i = 0; i < 95; i++) {
+    tick(g, 0.01)
+    assert.ok(a.v >= 0)
+  }
+})
+test('Подсказка о торможении учитывает погоду и настройку помощи', () => {
+  const g = race()
+  g.p.s = 230
+  g.p.v = 62
+  const caution = brakingHint(g)
+  assert.equal(caution.direction, 1)
+  g.wet = 1
+  assert.ok(brakingHint(g).kph < caution.kph)
+  g.assist = false
+  assert.equal(brakingHint(g), null)
+})
+test('Перестроение и выравнивание на прямой на скорости 180 км/ч', () => {
+  const g = race()
+  g.phase = 'race'
+  g.cars.length = 1
+  g.p.s = 0
+  g.p.x = 0
+  g.p.v = 50
+  g.keys.KeyD = true
+  run(g, 1)
+  assert.ok(g.p.x > 2.8 && g.p.x < 4.6)
+  g.keys.KeyD = false
+  run(g, 0.92)
+  assert.ok(Math.abs(g.p.dx) < 0.3 && Math.abs(g.p.yaw) < 0.03)
+})
+
+test('Уровень соперников меняет темп независимо от положения игрока', () => {
+  const progress = []
+  for (let level = 0; level < 3; level++) {
+    const g = race()
+    g.level = level
+    run(g, 35)
+    progress.push(g.cars.slice(1).reduce((sum, a) => sum + a.s, 0) / 5)
+    assert.equal(g.p.v, 0)
+  }
+  assert.ok(progress[0] < progress[1] && progress[1] < progress[2])
 })

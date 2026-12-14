@@ -1,9 +1,11 @@
-import { autos } from '../cars/specs.js'
-import { sample, wrap, length, laps, clamp, mix, curb, ramp, coneSites } from '../world/track.js'
+import { chassis, drive, suspension } from './vehicle.js'
+import { seasons } from '../world/seasons.js'
+import { sample, length, laps, clamp, mix, ramp, coneSites } from '../world/track.js'
 import { pilot, distance } from './ai.js'
 const names = ['Вы', 'Рэн', 'Юки', 'Акира', 'Хана', 'Кай']
 export function createGame(id, options, weather) {
   const cars = names.map((name, i) => ({
+    ...chassis(),
     name,
     id: i ? [0, 2, 1, 3, 0, 2][i] : id,
     s: -26 + Math.floor(i / 2) * 9 + (i % 2) * 2,
@@ -37,8 +39,9 @@ export function createGame(id, options, weather) {
     best: Infinity,
     keys: {},
     weather,
-    wet: +(weather === 1),
-    fog: +(weather === 2),
+    ...seasons[weather],
+    assist: true,
+    level: 1,
     cam: 0,
     nitro: 1,
     shake: 0,
@@ -62,8 +65,23 @@ export function createGame(id, options, weather) {
   }
 }
 export function recover(g) {
-  Object.assign(g.p, { v: 0, yaw: 0, x: 0, dx: 0, y: 0, vy: 0 })
+  Object.assign(g.p, {
+    ...chassis(),
+    v: 0,
+    yaw: 0,
+    x: 0,
+    dx: 0,
+    y: ramp(g.p.s),
+    vy: 0,
+    wheels: [0, 0, 0, 0],
+    springs: [0, 0, 0, 0],
+    pitch: 0,
+    roll: 0,
+    slip: false,
+    brake: false,
+  })
   g.shake = 0
+  g.gear = 1
   g.steer = 0
 }
 function trick(g, key, name, value, cooldown) {
@@ -76,66 +94,20 @@ function trick(g, key, name, value, cooldown) {
 }
 function control(g, dt) {
   const p = g.p,
-    k = g.keys,
-    a = autos[g.id],
     s = p.s,
-    t = sample(s),
-    [spring, boost, down, ratio] = g.options.tune
-  const steer = Number(!!(k.KeyD || k.ArrowRight)) - Number(!!(k.KeyA || k.ArrowLeft))
-  p.brake = !!(k.KeyS || k.ArrowDown)
-  g.gas = !!(k.KeyW || k.ArrowUp)
-  g.steer = mix(g.steer, steer, dt * (steer ? 6 : 9))
-  g.boost = !!((k.ShiftLeft || k.ShiftRight) && g.nitro > (g.boost ? 0 : 0.1) && g.gas && !p.brake)
-  g.nitro = clamp(g.nitro + dt * (g.boost ? -0.19 : 0.033), 0, 1)
-  const edge = Math.abs(p.x)
-  p.gravel = edge > 8
-  const grip =
-    a.grip *
-    (1 - 0.26 * g.wet - 0.045 * g.fog) *
-    (p.gravel ? 0.49 : edge > 6.85 && curb(s) ? 0.77 : 1) *
-    (0.975 + spring * 0.0005 + (down - 50) * 0.000025 * p.v)
-  const top = (a.top / 3.6) * (1 + (ratio - 50) * 0.002 - (down - 50) * 0.001)
-  const thrust =
-    a.acc * (1 + (boost - 50) * 0.004 - (ratio - 50) * 0.003) * clamp(1 - (0.84 * p.v) / top, 0.13, 1)
-  g.shift = Math.max(0, g.shift - dt)
-  p.ax = p.brake ? -a.brake * grip : (g.gas ? (g.shift > 0 ? 0 : thrust) : -2.6) + (g.boost ? 11 : 0)
-  p.ax -= p.v * p.v * 0.00029 + t.f.y * 9.81 + (p.gravel ? 5 + p.v * 0.14 : 0) + (k.Space ? 8 : 0)
-  p.v = clamp(p.v + p.ax * dt, 0, top + (g.boost ? 18 : 0))
-  const gear = clamp(1 + Math.floor((p.v / top) * 6.45), 1, 7)
-  if (g.gear !== gear) {
-    g.gear = gear
-    g.shift = 0.11
-    g.events.push('shift')
-  }
-  g.rpm = clamp(
-    (gear === 1 ? 950 : 4330) +
-      (((p.v / top) * 6.45) % 1) * (gear === 1 ? 7550 : 4210) +
-      (g.gas ? 320 : 0),
-    900,
-    8780,
-  )
-  const drift = k.Space && p.v > 8,
-    force = t.k * p.v * p.v
-  const lateral = clamp(g.steer * (7.4 + 0.081 * p.v) * grip, -p.v * 0.65, p.v * 0.65)
-  const slide = force * (1 - clamp(0.88 * grip - Math.abs(force) * 0.006, 0.12, 0.87))
-  p.dx += dt * ((lateral - p.dx) * (drift ? 1.77 : 4.15 * grip) - slide * (drift ? 1.5 : 1))
-  p.dx = clamp(p.dx, -p.v * 0.8, p.v * 0.8)
-  p.x += dt * p.dx
-  p.yaw = mix(p.yaw, Math.atan2(p.dx, p.v + 9) + g.steer * (drift ? 0.46 : 0.082), dt * 6)
-  p.slip = drift || Math.abs(p.dx) > 9 || Math.abs(force) > 31 * grip || (p.brake && p.v > 44)
-  p.roll = mix(
-    p.roll,
-    clamp((force + g.steer * 12) * 0.0022, -0.083, 0.083) * (1.3 - spring * 0.006),
-    dt * 6,
-  )
-  p.pitch = mix(p.pitch, clamp(-p.ax * 0.002, -0.04, 0.054), dt * 6)
-  g.heat = clamp(g.heat + dt * (p.brake && p.v > 17 ? 0.75 : -0.17), 0, 1)
-  g.shake = Math.max(0, g.shake - dt * 1.6)
-  if (Math.abs(p.x) >= 9.05) {
+    edge = Math.abs(p.x)
+  drive(g, dt)
+  const drift = g.keys.Space && p.v > 7
+  const side = Math.sign(p.x)
+  const wall = 9.0 - 1.42 * Math.abs(Math.sin(p.yaw))
+  if (Math.abs(p.x) >= wall) {
     const hard = Math.abs(p.dx) > 6 || Math.abs(p.yaw) > 0.42
-    p.x = Math.sign(p.x) * 9
+    p.x = side * (wall - 0.036)
+    p.yaw *= 0.42
+    p.rate = -side * 0.15 * Math.sign(p.v)
+    if (p.dx * side < 0) return
     p.dx *= -0.33
-    p.v *= hard ? 0.66 : 0.983
+    p.v *= hard ? 0.61 : 0.978
     g.shake = hard ? 0.75 : 0.18
     if (hard) {
       g.events.push('crash')
@@ -165,30 +137,11 @@ function control(g, dt) {
     }
   }
 }
-function suspension(a, dt, stiffness) {
-  const floor = ramp(a.s)
-  a.vy -= dt * 12
-  a.y += a.vy * dt
-  if (a.y <= floor) {
-    if (a.vy < -2) a.springs.fill(a.vy * 0.35)
-    a.y = floor
-    a.vy = floor > 0 ? a.v * 0.078 : 0
-  }
-  for (let i = 0; i < 4; i++) {
-    const front = i % 2 ? 1 : -1,
-      side = i < 2 ? 1 : -1,
-      x = Math.abs(a.x + side * 0.93)
-    const bump =
-      x > 6.86 && x < 8 && curb(a.s + front * 1.41) ? 0.092 : x >= 8 ? 0.025 * Math.sin(a.s * 4 + i) : 0
-    a.springs[i] += ((bump - a.wheels[i]) * (140 + stiffness * 2) - a.springs[i] * 18) * dt
-    a.wheels[i] += a.springs[i] * dt
-  }
-}
 export function tick(g, dt) {
   if (!['count', 'race'].includes(g.phase)) return
   g.elapsed += dt
-  g.wet = mix(g.wet, +(g.weather === 1), dt * 1.19)
-  g.fog = mix(g.fog, +(g.weather === 2), dt * 1.19)
+  for (const key of ['wet', 'fog', 'night', 'snow'])
+    g[key] = mix(g[key], seasons[g.weather][key], dt * 1.04)
   if (g.phase === 'count') {
     const c = Math.ceil(g.count)
     g.count -= dt
@@ -201,16 +154,17 @@ export function tick(g, dt) {
   control(g, dt)
   for (const a of g.cars) {
     if (a.finish) continue
-    if (a !== p) pilot(a, g.cars, g.wet, dt)
-    let delta = a.v * Math.max(0.7, Math.cos(a.yaw)) * dt
+    if (a !== p) pilot(a, g.cars, g.wet + 0.32 * g.snow, dt, g.level)
+    const travel = a.v * dt
+    const delta = travel / Math.max(0.66, 1 - a.x * sample(a.s).k)
     a.s += delta
-    a.spin += delta / 0.36
+    a.spin += travel / 0.363
     suspension(a, dt, a === p ? g.options.tune[0] : 50)
     if (a.s >= length * laps) a.finish = g.time
   }
   for (const [i, a] of g.cars.entries())
     for (let b of g.cars.slice(i + 1)) {
-      if (a.finish || b.finish) continue
+      if (a.finish || b.finish || Math.abs(a.y - b.y) > 1.24) continue
       const gap = distance(a, b),
         dx = b.x - a.x
       if (i === 0 && gap < 0 && gap > -2 && p.v > b.v && Math.abs(dx) < 3.54)
@@ -225,14 +179,20 @@ export function tick(g, dt) {
             g.shake = 0.38
           }
           let speed = (back.v + lead.v) * 0.5
-          lead.v = speed + 1
-          back.v = Math.max(0, speed - 1)
+          lead.v = Math.max(lead === p ? -13 : 0, speed + 1)
+          back.v = Math.max(back === p ? -13 : 0, speed - 1)
         }
         back.s -= 4.47 - Math.abs(gap)
       } else {
         let push = (Math.sign(dx) || 1) * (2.06 - Math.abs(dx)) * 0.5
-        a.x -= push
-        b.x += push
+        a.x = clamp(a.x - push, -9, 9)
+        b.x = clamp(b.x + push, -9, 9)
+        if ((a.dx - b.dx) * push > 0) {
+          const impulse = (a.dx - b.dx) * 0.61
+          a.dx -= impulse
+          b.dx += impulse
+          if (i === 0 && Math.abs(impulse) > 2) g.shake = 0.22
+        }
       }
     }
   g.rank = 1 + g.cars.slice(1).filter((a) => a.s > p.s || (a.finish && a.finish < p.finish)).length

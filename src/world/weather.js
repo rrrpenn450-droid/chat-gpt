@@ -1,36 +1,16 @@
 import * as T from 'three'
 import { CSM } from 'three/addons/csm/CSM.js'
-import { tunnel } from './track'
+import { tunnel, position, wrap, length } from './track'
 import { reflectionMap } from './env'
-const skyVS = `varying vec3 dir; void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`
-const skyFS = `uniform sampler2D pic; uniform float wet,fog;varying vec3 dir;
- void main(){
- vec3 d=normalize(dir);float x=atan(d.x,d.z)*.15915494;
- vec2 uv=vec2(.413+x*3.1,.51+asin(d.y)*1.15);
- uv.x=abs(fract(uv.x*.5)*2.-1.);
- vec3 sky=texture2D(pic,vec2(.085+uv.x*.707,clamp(uv.y,.502,.997))).rgb;
- sky=mix(sky,vec3(.17,.18,.22),(1.-smoothstep(.39,.49,uv.y)));
- sky=mix(sky,vec3(.158,.34,.64),smoothstep(.91,.995,uv.y));
- sky=mix(sky,sky*.033+vec3(.002,.003,.022),wet);
- sky=mix(sky,vec3(.56,.64,.74),fog*.91);
- gl_FragColor=vec4(sky*1.38,1.);
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
- }`
+import { firmament } from './sky'
 export function climate(scene, gl, cam, img, world, models, quality) {
   const hemi = new T.HemisphereLight(0xfffaff, 0xaaa3b6, 1.82),
     sun = new T.DirectionalLight(0xffdfbd, 3.54)
   const spot = new T.SpotLight(0xd0eeff, 0, 85, 0.475, 0.59, 1.54)
-  const sky = new T.Mesh(
-    new T.SphereGeometry(1600, 48, 32),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      uniforms: { pic: { value: img }, wet: { value: 0 }, fog: { value: 0 } },
-      vertexShader: skyVS,
-      fragmentShader: skyFS,
-    }),
-  )
+  const sky = firmament()
+  const lightPool = new T.PointLight(0xff7094, 0, 25, 1.65)
+  const pool2 = new T.PointLight(0x62beff, 0, 25, 1.65)
+  scene.add(lightPool, pool2)
   scene.add(hemi, sky, spot, spot.target)
   scene.fog = new T.FogExp2(0xf6c8ae, 0.003)
   let csm
@@ -56,12 +36,19 @@ export function climate(scene, gl, cam, img, world, models, quality) {
   } else scene.add(sun)
   const pm = new T.PMREMGenerator(gl),
     cube = new T.WebGLCubeRenderTarget(128, { type: T.HalfFloatType }),
-    probe = new T.CubeCamera(0.23, 2100, cube)
+    probe = new T.CubeCamera(0.23, 3350, cube)
   // The reflection pass only needs the sky, foliage, petals and luminous signage.
   sky.layers.enable(2)
   probe.layers.set(2)
+  hemi.layers.enable(2)
+  sun.layers.enable(2)
+  csm?.lights.forEach((light) => light.layers.enable(2))
   world.root.traverse((o) => {
-    if (o.isInstancedMesh && (o.material.isMeshBasicMaterial || o.material.isMeshLambertMaterial))
+    if (
+      o.isInstancedMesh &&
+      !o.userData.background &&
+      (o.material.isMeshBasicMaterial || o.material === world.sakura)
+    )
       o.layers.enable(2)
   })
   let env = reflectionMap(gl, img.image),
@@ -75,11 +62,29 @@ export function climate(scene, gl, cam, img, world, models, quality) {
     cold = new T.Color(0xa6c8ff)
   let tunnelDim = 0
   function update(g, time, dt) {
-    const wet = g.wet,
+    const wet = g.night,
       fog = g.fog
     const p = models[0]
     sky.position.copy(cam.position)
-    sky.material.uniforms.wet.value = wet
+    const u = sky.material.uniforms
+    u.wet.value = g.wet
+    u.night.value = g.night
+    u.clock.value = g.elapsed
+    const t = g.elapsed % 13
+    const flash =
+      g.weather === 3 ? Math.exp(-16 * Math.abs(t - 6)) + 0.35 * Math.exp(-14 * Math.abs(t - 6.46)) : 0
+    u.flash.value = flash
+    const arch = Math.round(g.p.s / (length / 12))
+    const s = (arch * length) / 12
+    lightPool.position.copy(position(s, -6, 3))
+    pool2.position.copy(position(s, 6, 3))
+    lightPool.intensity = pool2.intensity = wet * 82
+
+    world.grass.color.set(0x51583f).lerp(new T.Color(0xe4f0ff), g.snow)
+    world.trees.blossom.color.setRGB(1, 1 + g.snow * 0.58, 1 + g.snow * 0.52)
+    world.leaf.color.set(0x45685d).lerp(new T.Color(0x93afba), g.snow)
+    world.road.color.set(0xffffff).lerp(new T.Color(0xb0c3e3), g.wet)
+    world.road.emissive.set(0x5d7396).multiplyScalar(g.snow * 0.49)
     sky.material.uniforms.fog.value = fog
     tunnelDim = T.MathUtils.damp(tunnelDim, +tunnel(g.p.s), 5, dt)
     const k = Math.max(wet, tunnelDim)
@@ -87,10 +92,11 @@ export function climate(scene, gl, cam, img, world, models, quality) {
       .copy(amber)
       .lerp(night, k)
       .lerp(mist, fog * (1 - tunnelDim))
-    scene.fog.density = 0.00184 + wet * 0.0024 + fog * 0.012
-    hemi.intensity = 2.12 - 1.42 * k
+    scene.fog.density = 0.00196 + wet * 0.0011 + fog * 0.0114
+    world.hills(g, cam, scene.fog.color)
+    hemi.intensity = 1.65 - 0.8 * k + flash * 3.5
     hemi.color.set(0xfff6f7).lerp(cold, k)
-    sun.intensity = 3.47 * (1 - 0.89 * k - 0.76 * fog * (1 - k))
+    sun.intensity = 3.65 * (1 - 0.78 * k - 0.76 * fog * (1 - k))
     sun.color.copy(daylight).lerp(cold, k + fog * (1 - k))
     if (csm) {
       csm.lights.forEach((l) => {
@@ -99,13 +105,13 @@ export function climate(scene, gl, cam, img, world, models, quality) {
       })
       csm.update()
     }
-    world.road.roughness = 0.985 - wet * 0.65 - fog * 0.27
-    world.road.metalness = 0.22 + wet * 0.39
-    scene.environmentIntensity = 1.09 - 0.38 * k
+    world.road.roughness = 0.95 - g.wet * 0.59 - fog * 0.27
+    world.road.metalness = 0.18 + g.wet * 0.26
+    scene.environmentIntensity = 1.09 - 0.16 * k
     spot.position.copy(p.localToWorld(new T.Vector3(0, 0.762, 2.4)))
     spot.target.position.copy(p.localToWorld(new T.Vector3(0, -0.8, 24)))
     spot.intensity = 460 * k + fog * 140
-    if (quality > 0 && ++frames > 12 && time - last > (quality === 2 ? 0.32 : 1.45)) {
+    if (quality > 0 && ++frames > 12 && time - last > (quality === 2 ? 0.62 : 1.65)) {
       last = time
       frames = 0
       probe.position.copy(p.position)
@@ -125,7 +131,7 @@ export function climate(scene, gl, cam, img, world, models, quality) {
     dispose() {
       scene.environment = null
       scene.fog = null
-      scene.remove(hemi, sun, spot, spot.target, sky)
+      scene.remove(hemi, sun, spot, spot.target, sky, lightPool, pool2)
       sky.geometry.dispose()
       sky.material.dispose()
       env.dispose()

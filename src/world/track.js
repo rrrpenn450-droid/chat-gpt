@@ -79,14 +79,23 @@ export function sample(s) {
 export function position(s, x = 0, h = 0) {
   const n = (wrap(s) * N) / length,
     i = Math.floor(n),
-    a = route[i]
+    a = route[i],
+    b = route[(i + 1) % N],
+    k = n - i
   return a.p
     .clone()
     .lerp(positions[i + 1], n - i)
-    .addScaledVector(a.r, x)
-    .addScaledVector(a.u, h)
+    .addScaledVector(a.r, x * (1 - k))
+    .addScaledVector(b.r, x * k)
+    .addScaledVector(a.u, h * (1 - k))
+    .addScaledVector(b.u, h * k)
 }
 export const coneSites = Array.from({ length: 48 }, (_, i) => ({
   s: (length * ((i >> 2) + 0.55)) / 12 + (i % 4) * 4,
   x: (i & 4 ? 1 : -1) * 7.65,
 }))
+export function orientation(s, out) {
+  const n = (wrap(s) * N) / length,
+    i = Math.floor(n)
+  return out.copy(route[i].q).slerp(route[(i + 1) % N].q, n - i)
+}
