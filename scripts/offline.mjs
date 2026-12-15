@@ -7,7 +7,9 @@ function data(file) {
       ? 'font/woff'
       : file.endsWith('.webp')
         ? 'image/webp'
-        : 'image/svg+xml'
+        : file.endsWith('.glb')
+          ? 'model/gltf-binary'
+          : 'image/svg+xml'
   return 'data:' + type + ';base64,' + readFileSync('dist/' + file).toString('base64')
 }
 const js = readFileSync('dist/' + html.match(/src="\/(assets\/.*?\.js)"/)[1], 'utf8')
@@ -32,5 +34,15 @@ const textures = Object.fromEntries(
 out = out.replace(
   '</head>',
   '<script>globalThis.__fujiPbr=' + JSON.stringify(textures) + '</script></head>',
+)
+const cars = Object.fromEntries(
+  readdirSync('dist/cars')
+    .filter((name) => name.endsWith('.glb'))
+    .sort()
+    .map((name) => ['cars/' + name, data('cars/' + name)]),
+)
+out = out.replace(
+  '</head>',
+  '<script>globalThis.__fujiCars=' + JSON.stringify(cars) + '</script></head>',
 )
 writeFileSync('Fuji-Rush.html', out)

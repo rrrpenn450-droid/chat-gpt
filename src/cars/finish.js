@@ -117,8 +117,8 @@ function graphics(model, scheme) {
 
 // Duplicate only the outward-facing paint triangles. Use body-space planar
 // projection so the printed stripe continues across the sculpted door and hood.
-export function finish(car, model, scheme) {
-  const shell = car.body.children.find((o) => o.material === car.paint)
+export function finish(car, model, scheme, parent = car.body) {
+  const shell = parent.children.find((o) => o.material === car.paint)
   const { position: p, normal: n } = shell.geometry.attributes
   let pos = [],
     norm = [],
@@ -162,7 +162,7 @@ export function finish(car, model, scheme) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,
   })
-  const obj = mesh(car.body, g, label)
+  const obj = mesh(parent, g, label)
   obj.receiveShadow = true
   car.setLivery = (mode) => {
     obj.visible = !!mode

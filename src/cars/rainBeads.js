@@ -2,7 +2,7 @@ import * as T from 'three'
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 
 // Sample the finished, curved panels, including the shoulders of the hood and roof.
-export function bodyRain(car, cheap) {
+export function bodyRain(car, cheap, parent = car.body, shell, glazing) {
   const capacity = cheap ? 130 : 740
   const geometry = new T.SphereGeometry(1, cheap ? 6 : 8, 5)
   const material = new T.MeshPhysicalMaterial({
@@ -21,9 +21,9 @@ export function bodyRain(car, cheap) {
   beads.visible = false
   beads.count = 0
   beads.renderOrder = 4
-  car.body.add(beads)
-  const paint = car.body.children.find((part) => part.material === car.paint)
-  const glass = car.body.children.find((part) => part.material === car.glass)
+  parent.add(beads)
+  const paint = shell ?? parent.children.find((part) => part.material === car.paint)
+  const glass = glazing ?? parent.children.find((part) => part.material === car.glass)
   const tmp = new T.Object3D()
   const normal = new T.Vector3()
   const up = new T.Vector3(0, 1, 0)
@@ -33,9 +33,9 @@ export function bodyRain(car, cheap) {
   return (time, amount) => {
     beads.visible = amount > 0.015
     if (!beads.visible || (Math.abs(time - previousTime) < 0.052 && amount === previousAmount)) return
-    if (!drops) {
+    if (!drops && paint) {
       const bodySampler = new MeshSurfaceSampler(paint).build()
-      const glassSampler = new MeshSurfaceSampler(glass).build()
+      const glassSampler = glass ? new MeshSurfaceSampler(glass).build() : bodySampler
       drops = []
       for (let attempt = 0; drops.length < capacity && attempt < capacity * 10; attempt++) {
         const onGlass = attempt % 4 === 0
@@ -61,6 +61,7 @@ export function bodyRain(car, cheap) {
       }
       beads.frustumCulled = false
     }
+    if (!drops) return
     previousTime = time
     previousAmount = amount
     material.opacity = 0.24 + 0.55 * amount

@@ -32,7 +32,16 @@ export function climate(scene, gl, cam, img, world, models, quality) {
     scene.traverse((o) => {
       if (o.material?.isMeshStandardMaterial || o.material?.isMeshLambertMaterial) mats.add(o.material)
     })
-    mats.forEach((m) => csm.setupMaterial(m))
+    mats.forEach((m) => {
+      csm.setupMaterial(m)
+      if (m.userData.compileSurface) {
+        const csmCompile = m.onBeforeCompile
+        m.onBeforeCompile = (shader, renderer) => {
+          csmCompile(shader, renderer)
+          m.userData.compileSurface(shader)
+        }
+      }
+    })
   } else {
     scene.add(sun)
     if (quality === 1) {
@@ -175,6 +184,13 @@ export function climate(scene, gl, cam, img, world, models, quality) {
       csm?.lights.forEach((l) => l.shadow.dispose())
       csm?.remove()
       csm?.dispose()
+      if (csm)
+        scene.traverse((o) => {
+          if (o.material?.userData.compileSurface) {
+            o.material.onBeforeCompile = o.material.userData.compileSurface
+            o.material.needsUpdate = true
+          }
+        })
       gl.shadowMap.enabled = false
     },
   }

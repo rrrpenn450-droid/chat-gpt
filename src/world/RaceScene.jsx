@@ -22,6 +22,7 @@ import { preloadSurfaces } from './textures'
 import { makeWorld } from './scenery'
 import { climate } from './weather'
 import { makeCar } from '../cars/car'
+import { loadCarModels } from '../cars/imported'
 import { sample, position, length, orientation, ramp, tunnel } from './track'
 import { tick } from '../sim/physics'
 import { engine } from '../sim/audio'
@@ -50,6 +51,9 @@ function displayCar(o, a, g, i, rain, sheltered) {
     v.position.y = a.wheels[j] + 0.02
     v.rotation.x = -Math.PI * 0.5 - floorPitch
   })
+  o.setCabin?.(!i && g.cam === 2 && g.phase !== 'photo' && a.v >= -0.2)
+  if (o.importedTail) o.importedTail.emissiveIntensity = a.brake ? 2.8 : 0.65
+  if (o.importedHead) o.importedHead.emissiveIntensity = 0.4 + g.night * 1.05 + g.fog * 0.3
   o.reverseLight.color.setRGB(a.v < 0 ? 3 : 0.1, a.v < 0 ? 3 : 0.1, a.v < 0 ? 4 : 0.1)
   orientation(a.s, o.quaternion)
   o.rotateY(-a.yaw)
@@ -111,6 +115,7 @@ function displayCar(o, a, g, i, rain, sheltered) {
   }
 }
 export function RaceScene({ game: g, quality, sound, refresh, blur }) {
+  const downloaded = use(loadCarModels())
   use(preloadSurfaces(true))
   const { scene, gl, camera } = useThree(),
     [img, tree] = useTexture(['/fuji.webp', '/sakura.webp'])
@@ -129,6 +134,7 @@ export function RaceScene({ game: g, quality, sound, refresh, blur }) {
               }
             : g.options,
           i !== 0,
+          downloaded[a.id],
         ),
       ),
     [],

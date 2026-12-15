@@ -1,0 +1,26 @@
+{
+  "street": {
+    "source": "https://mint.gg/free-3d-models/jdm-tuner-sports-car",
+    "download": "https://cdn.mint.gg/owned-artifacts/925ca97df63c57783b5a6fa5c456f2c91a097e42342f5af345553e3425cda555",
+    "sourceSha256": "9f7fe7981a684893f93d6cfdc191a2cb3af4e70b00c6478ad864ec19d314f8cb",
+    "license": "CC0-1.0"
+  },
+  "track": {
+    "source": "https://mint.gg/free-3d-models/gt-race-car",
+    "download": "https://cdn.mint.gg/owned-artifacts/5fd14cf8dd82a15b4716da69bd19d70293fa63db75b1f017f960e8b5439fff87",
+    "sourceSha256": "ff0e464063e3d5a47b099427b4c2d5cc4cffbe0844335340d612b1475a3eb34a",
+    "license": "CC0-1.0"
+  },
+  "drift": {
+    "source": "https://mint.gg/free-3d-models/1990s-pop-up-headlight-car",
+    "download": "https://cdn.mint.gg/owned-artifacts/44048b778fd709ca571412a52be58e98c2d360ea67c84f4b93bb5bc2db48fe8e",
+    "sourceSha256": "cace5faf1dbd818db7930618efa490fa6e83a02f87dd5f886d7dcd54fc0df4ad",
+    "license": "CC0-1.0"
+  },
+  "aero": {
+    "source": "https://github.com/KhronosGroup/glTF-Sample-Assets/tree/44b6f9bdb08a5b16e92b91857ec3c87de9401dfa/Models/CarConcept",
+    "download": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/44b6f9bdb08a5b16e92b91857ec3c87de9401dfa/Models/CarConcept/glTF-Binary/CarConcept.glb",
+    "sourceSha256": "c272098089d78c5cd9fd9f24ff50ee8acf8d932c55f2d55fc10adb6c8998966b",
+    "license": "CC-BY-4.0"
+  }
+}

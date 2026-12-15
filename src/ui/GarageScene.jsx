@@ -5,6 +5,7 @@ import * as T from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import { makeCar, paintCar } from '../cars/car'
+import { loadCarModels } from '../cars/imported'
 import { autos } from '../cars/specs'
 import { preloadSurfaces } from '../world/textures'
 import { reflectionMap } from '../world/env'
@@ -25,10 +26,11 @@ function lights(scene) {
   scene.add(sun, rim, new T.HemisphereLight(0xfffaff, 0x8990aa, 1.52))
 }
 export function GarageScene({ id, config, rotation, weatherId }) {
+  const downloaded = use(loadCarModels())
   use(preloadSurfaces())
   const { gl, scene, camera, size } = useThree(),
     img = useTexture('/fuji.webp').image
-  const cars = useMemo(() => autos.map((a, i) => makeCar(i, config[i])), [])
+  const cars = useMemo(() => autos.map((a, i) => makeCar(i, config[i], false, downloaded[i])), [])
   const car = cars[id],
     stage = useMemo(() => new T.Group(), [])
   const air = useMemo(garageWeather, [])

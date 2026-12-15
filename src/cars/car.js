@@ -1,4 +1,5 @@
 import { bodyRain } from './rainBeads'
+import { attachImported } from './imported'
 import { exteriorHardware, cockpitHardware } from './hardware'
 import { finish } from './finish'
 import { windscreen } from './windscreen'
@@ -22,8 +23,10 @@ export function paintCar(car, { color, paint, livery = 1 }) {
   Object.assign(m, surface(paint === 3 ? 'carbon' : 'paint'))
   m.normalScale.setScalar(paint === 3 ? 0.64 : 0.35)
   m.needsUpdate = true
+  car.finishMode = paint
+  car.setBodyFinish?.(paint)
 }
-export function makeCar(model, options, cheap = false) {
+export function makeCar(model, options, cheap = false, downloaded) {
   const car = new T.Group(),
     body = new T.Group()
   car.add(body)
@@ -801,6 +804,7 @@ export function makeCar(model, options, cheap = false) {
     o.renderOrder = 2
     return o
   })
+  if (downloaded) attachImported(car, downloaded, model, options.livery ?? 1, cheap)
   return car
 }
 function cockpit(car, model, box, ball, line, black, dark, paint, silver, carbon) {
