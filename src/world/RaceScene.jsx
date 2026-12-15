@@ -70,6 +70,7 @@ function displayCar(o, a, g, i, rain, sheltered) {
   )
   if (o.wing && a.id === 1) o.wing.rotation.x = a.brake ? -1.27 : -a.v * 0.0037
   o.disc.emissive.set(0xff2303).multiplyScalar(i ? +a.brake : 2 * g.heat)
+  if (o.importedDiscs) for (const disc of o.importedDiscs) disc.emissive.copy(o.disc.emissive)
   o.stop.color.setRGB(a.brake ? 6 : 1.55, 0.007, 0.021)
   o.wheels.forEach(({ pivot, spin, front, strut }, j) => {
     pivot.rotation.y = front > 0 ? -a.turn : 0

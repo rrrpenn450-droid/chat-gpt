@@ -39,6 +39,60 @@ def decode(doc, data, index):
         (view.get("byteStride", dtype.itemsize*width), dtype.itemsize),
     )
 
+def refine_panels(positions, normals, faces, wheel, paint, glazing, detail):
+    """Relax noisy sheet metal while pinning wheel openings and strong creases."""
+    _, first, remap = np.unique(
+        np.rint(positions * 40000).astype(np.int32), axis=0, return_index=True, return_inverse=True
+    )
+    welded = positions[first].astype(np.float64)
+    tri = remap[faces]
+    total = np.zeros(len(welded))
+    eligible = np.zeros_like(total)
+    np.add.at(total, tri.ravel(), 1)
+    np.add.at(eligible, tri[(paint | glazing) & ~wheel & ~detail].ravel(), 1)
+    mobility = np.clip((eligible / np.maximum(total, 1) - .38) / .62, 0, 1)
+    # Pin the boundaries and the very sharp folds, including imported intakes,
+    # wheel arches, wing tips and the edges of popup lamp housings.
+    edge = np.sort(np.concatenate([tri[:, [0,1]], tri[:, [1,2]], tri[:, [2,0]]]), axis=1)
+    pairs, count = np.unique(edge, axis=0, return_counts=True)
+    mobility[pairs[count == 1].ravel()] = 0
+    area_vectors = np.cross(welded[tri[:,1]]-welded[tri[:,0]], welded[tri[:,2]]-welded[tri[:,0]])
+    polygon_n = area_vectors / np.maximum(1e-8, np.linalg.norm(area_vectors, axis=1, keepdims=True))
+    averaged = np.zeros_like(welded)
+    for i in range(3):
+        np.add.at(averaged, tri[:,i], polygon_n)
+    averaged /= np.maximum(1e-8,np.linalg.norm(averaged,axis=1,keepdims=True))
+    agreement = np.clip((averaged[tri] * polygon_n[:,None]).sum(axis=2), 0, 1)
+    crease = np.ones(len(welded))
+    np.minimum.at(crease, tri.ravel(), agreement.ravel())
+    mobility *= np.clip((crease-.34)/.48,0,1)
+    a, b = np.concatenate([pairs, pairs[:,::-1]]).T
+    # Limit tangential drift. All copies of each UV seam share displacements.
+    confidence = np.clip((averaged[a] * averaged[b]).sum(axis=1), 0.02, 1) ** 2
+    degree = np.bincount(a, weights=confidence, minlength=len(welded))
+    current = welded.copy()
+    for _ in range(10):
+        for gain in (.63,-.52):
+            acc = np.zeros_like(current)
+            np.add.at(acc, a, (current[b]-current[a]) * confidence[:,None])
+            step = acc / np.maximum(1e-8,degree[:,None])
+            perpendicular = averaged * (step*averaged).sum(axis=1,keepdims=True)
+            current += gain * (perpendicular + .38 * (step-perpendicular)) * mobility[:,None]
+        motion = current-welded
+        current = welded + motion*np.minimum(1,.038/np.maximum(np.linalg.norm(motion,axis=1),1e-8))[:,None]
+    smooth = np.zeros_like(welded)
+    final_n = np.cross(current[tri[:,1]]-current[tri[:,0]],current[tri[:,2]]-current[tri[:,0]])
+    final_n /= np.maximum(1e-8,np.linalg.norm(final_n,axis=1,keepdims=True))
+    for i in range(3):
+        np.add.at(smooth, tri[:,i], final_n)
+    smooth /= np.maximum(1e-8,np.linalg.norm(smooth,axis=1,keepdims=True))
+    # Keep authored hard normals, blend only on coherent sheet metal.
+    factor = (.78*mobility[remap] * np.clip(((normals*smooth[remap]).sum(axis=1)-.4)/.43,0,1))[:,None]
+    normals = normals*(1-factor)+smooth[remap]*factor
+    normals /= np.maximum(1e-8,np.linalg.norm(normals,axis=1,keepdims=True))
+    print("  surface movement in mm", round(1000*np.max(np.linalg.norm(current-welded,axis=1)),1), flush=True)
+    return current[remap].astype("<f4"), normals.astype("<f4")
+
 def prepare(source, target, settings):
     name, front, rear, front_y, rear_y, front_radius, rear_radius = settings
     original, raw = load(source)
@@ -102,6 +156,7 @@ def prepare(source, target, settings):
     front_light &= ~wheel & ~glass
     paint &= ~wheel
     panel = ~(wheel | rear_light | front_light)
+    p, normal = refine_panels(p, normal, faces, wheel, paint, glass, rear_light | front_light)
     paint_mask = Image.new("L", (im.shape[1], im.shape[0]))
     glass_mask = Image.new("L", paint_mask.size)
     for channel, region in [(paint_mask, paint), (glass_mask, glass)]:
@@ -123,6 +178,8 @@ def prepare(source, target, settings):
     glass_weight = np.clip((37-delta)/20,0,1)
     red = Image.fromarray((255 * saturation_mask * base_mask).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.3))
     green = Image.fromarray((255 * glass_weight * neutral).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.3))
+    # The channels cross the vendor's UV islands smoothly without tinting
+    # small details such as grille blades and the edges of the lamps.
     mask_file = io.BytesIO()
     Image.merge("RGB",(red,green,Image.new("L", red.size))).save(mask_file,format="PNG",optimize=True)
 

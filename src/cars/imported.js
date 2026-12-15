@@ -2,8 +2,9 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { finish } from './finish'
-import { mesh, std, tube } from './geometry'
+import { mesh, std } from './geometry'
 import { bodyRain } from './rainBeads'
+import { refineFascia } from './exteriorDetails'
 
 const names = ['street', 'aero', 'track', 'drift']
 let models
@@ -59,9 +60,12 @@ function concept(root) {
       return
     }
     const label = o.material.name || ''
+    const transparentPanel =
+      label === 'Glass' ||
+      /^(BodyWindshield$|BodyRearwindow$|BodyWindowsRearSides$|BodyDoor[LR]Window$)/i.test(o.name)
     const kind = label.startsWith('Paint 1')
       ? 'Shell'
-      : label === 'Glass'
+      : transparentPanel
         ? 'Glazing'
         : label === 'Brakelight'
           ? 'TailLights'
@@ -95,7 +99,7 @@ function concept(root) {
 
 const center = new T.Vector3()
 const normal = new T.Vector3()
-function fitWheel(parts, wheel, brake) {
+function fitWheel(parts, wheel, brakeMaterials) {
   const { pivot, spin, side } = wheel
   for (const item of spin.children) item.visible = false
   const diameter = new T.Box3()
@@ -112,7 +116,8 @@ function fitWheel(parts, wheel, brake) {
     geo.scale(0.96, 0.362 / radius, 0.362 / radius)
     if (side < 0)
       geo.applyQuaternion(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI))
-    const material = part.disc ? brake : part.material.clone()
+    const material = part.material.clone()
+    if (part.disc) brakeMaterials.push(material)
     const o = mesh(part.caliper ? pivot : spin, geo, material)
     o.castShadow = o.receiveShadow = true
   }
@@ -125,7 +130,7 @@ function bakedShell(source, mask, car) {
   const material = new T.MeshPhysicalMaterial({
     map: source.map,
     normalMap: source.normalMap,
-    normalScale: new T.Vector2(0.35, 0.35),
+    normalScale: new T.Vector2(0.22, 0.22),
     roughnessMap: source.roughnessMap,
     metalnessMap: source.metalnessMap,
     roughness: 0.75,
@@ -179,49 +184,37 @@ function bakedShell(source, mask, car) {
         '#include <roughnessmap_fragment>',
         `
         #include <roughnessmap_fragment>
-        roughnessFactor = mix(mix(roughnessFactor, bodyRoughness, painted), 0.26, glassAmount);
+        roughnessFactor = mix(mix(roughnessFactor, bodyRoughness, painted), 0.32, glassAmount);
       `,
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `
         #include <metalnessmap_fragment>
-        metalnessFactor = mix(mix(metalnessFactor, bodyMetalness, painted), 0.24, glassAmount);
+        metalnessFactor = mix(mix(metalnessFactor, bodyMetalness, painted), 0.05, glassAmount);
       `,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `
+        #include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, max(painted * 0.66, glassAmount * 0.99)));
+        `,
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `
+        #include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= mix(0.28, 1.0, painted) * (1.0 - glassAmount * 0.82);
+          material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.29, glassAmount);
+        #endif
+        `,
       )
   }
   material.onBeforeCompile = material.userData.compileSurface
   material.customProgramCacheKey = () => 'fuji-baked-car-paint'
   return material
-}
-
-function rearLamps(car, exterior) {
-  const panel = exterior.getObjectByName('BakedSkin')
-  if (!panel) return
-  exterior.updateWorldMatrix(true, true)
-  const ray = new T.Raycaster()
-  const origin = new T.Vector3()
-  const forward = new T.Vector3(0, 0, 1)
-  const rim = std(0x160b11, 0.1, 0.44)
-  for (const side of [-1, 1]) {
-    const path = []
-    for (let i = 0; i <= 6; i++) {
-      origin.set(side * (0.5 + i * 0.064), 0.57 + 0.026 * (i / 6) ** 2, -4)
-      ray.set(origin, forward)
-      const hit = ray.intersectObject(panel, false)[0]
-      if (hit) path.push([hit.point.x, hit.point.y, hit.point.z - 0.021])
-    }
-    if (path.length >= 2) {
-      tube(exterior, rim, path, 0.034, true)
-      tube(
-        exterior,
-        car.stop,
-        path.map(([x, y, z]) => [x, y, z - 0.016]),
-        0.023,
-        true,
-      )
-    }
-  }
 }
 
 export function attachImported(car, template, model, livery, cheap) {
@@ -234,9 +227,16 @@ export function attachImported(car, template, model, livery, cheap) {
   const exterior = new T.Group()
   exterior.name = 'Downloaded bodywork'
   body.add(exterior)
-  const window = std(0x18202d, 0.23, 0.26, 'glass')
-  window.envMapIntensity = 0.62
-  window.normalScale.setScalar(0.055)
+  const window = new T.MeshPhysicalMaterial({
+    color: 0x131f2d,
+    metalness: 0,
+    roughness: 0.27,
+    clearcoat: 0.075,
+    clearcoatRoughness: 0.3,
+    specularIntensity: 0.28,
+    envMapIntensity: 0.24,
+    side: T.DoubleSide,
+  })
   let paintShell, glassShell
   for (const node of template.nodes) {
     const geo = copyGeometry(node, new T.Matrix4())
@@ -273,7 +273,7 @@ export function attachImported(car, template, model, livery, cheap) {
     if (node.name === 'Shell') paintShell = object
     if (node.name === 'Glazing') glassShell = object
   }
-  if (!car.importedTail) rearLamps(car, exterior)
+  if (template.mask) refineFascia(car, exterior, model, cheap)
   const oldLivery = car.setLivery
   // Apply the same livery controls to the fitted surface of the downloaded shell.
   if (paintShell) finish(car, model, livery, exterior)
@@ -283,10 +283,11 @@ export function attachImported(car, template, model, livery, cheap) {
     if (newLivery !== oldLivery) newLivery(mode)
   }
   if (template.wheels) {
+    car.importedDiscs = []
     for (const wheel of car.wheels) {
       const id = 'Wheel' + (wheel.front === 1 ? 'Front' : 'Rear') + (wheel.side > 0 ? 'L' : 'R')
       const parts = template.wheels.get(id)
-      if (parts?.length) fitWheel(parts, wheel, car.disc)
+      if (parts?.length) fitWheel(parts, wheel, car.importedDiscs)
     }
   }
   const originalRain = car.rain

@@ -4,7 +4,7 @@ Khronos Car Concept is © 2024 Darmstadt Graphics Group GmbH. Model and textures
 
 [Car Concept source and credits](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/44b6f9bdb08a5b16e92b91857ec3c87de9401dfa/Models/CarConcept)
 
-The three Mint models are the catalog's AI-generated originals released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Fuji Rush separates the material regions, removes the baked-in wheels, fits the bodies to the game chassis, and supplies its own turning wheels.
+The three Mint models are the catalog's AI-generated originals released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Fuji Rush separates the material regions, removes the baked-in wheels, fits and smooths the body panels, and adds its own turning wheels, lens assemblies and grilles.
 
 - JDM Street King uses [JDM Tuner Sports Car](https://mint.gg/free-3d-models/jdm-tuner-sports-car).
 - Track Weapon uses [GT Race Car](https://mint.gg/free-3d-models/gt-race-car).
