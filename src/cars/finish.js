@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { mesh, std } from './geometry'
-import { decal } from '../world/textures'
+import { surface, surfaceDecal } from '../world/textures'
 
 function graphics(model, scheme) {
-  return decal(
+  return surfaceDecal(
     'wrap' + model + ':' + scheme,
     (c, w, h) => {
       const pale = '#f5ecd4',
@@ -150,6 +150,9 @@ export function finish(car, model, scheme) {
   ])
     g.setAttribute(name, new T.Float32BufferAttribute(arr, size))
   const label = new T.MeshPhysicalMaterial({
+    normalMap: surface('paint').normalMap,
+    roughnessMap: surface('paint').roughnessMap,
+    normalScale: new T.Vector2(0.4, 0.4),
     metalness: 0.43,
     roughness: 0.245,
     clearcoat: 1,
@@ -172,7 +175,7 @@ export function finish(car, model, scheme) {
 }
 
 export function tyrePrint(spin, side) {
-  const tex = decal(
+  const tex = surfaceDecal(
     'sidewall',
     (c, w, h) => {
       c.translate(w * 0.5, h * 0.5)

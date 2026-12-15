@@ -4,7 +4,7 @@ import { EffectPass, ToneMappingMode } from 'postprocessing'
 import { skidmarks } from './skidmarks'
 import { lineGuide } from './navigation'
 import { rearView } from './mirror'
-import React, { useMemo, useRef, useLayoutEffect } from 'react'
+import React, { use, useMemo, useRef, useLayoutEffect } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import {
@@ -18,6 +18,7 @@ import {
   DepthOfField,
 } from '@react-three/postprocessing'
 import * as T from 'three'
+import { preloadSurfaces } from './textures'
 import { makeWorld } from './scenery'
 import { climate } from './weather'
 import { makeCar } from '../cars/car'
@@ -110,6 +111,7 @@ function displayCar(o, a, g, i, rain, sheltered) {
   }
 }
 export function RaceScene({ game: g, quality, sound, refresh, blur }) {
+  use(preloadSurfaces(true))
   const { scene, gl, camera } = useThree(),
     [img, tree] = useTexture(['/fuji.webp', '/sakura.webp'])
   img.colorSpace = tree.colorSpace = T.SRGBColorSpace

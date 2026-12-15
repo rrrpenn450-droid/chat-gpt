@@ -3,7 +3,7 @@ import * as T from 'three'
 import { mesh, std, batch, vec, panel, tube } from './geometry'
 const H = Math.PI / 2
 export function wheels(car, model, cheap) {
-  const tire = std(0x121318, 0, 0.79),
+  const tire = std(0x18191c, 0, 0.79, 'rubber'),
     metal = std([0x747785, 0x353743, 0x404249, 0xc0ad8e][model], 0.84, 0.22),
     silver = std(0xc9cbd1, 0.88, 0.22),
     caliper = std(0xff3511),

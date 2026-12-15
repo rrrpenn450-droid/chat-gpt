@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mesh, panel, plate, std, tube, vec } from './geometry'
-import { decal } from '../world/textures'
+import { decal, surface } from '../world/textures'
 
 export function exteriorHardware(body, model, detailed, { paint, carbon, black, silver }) {
   const opening = std(0x171b22, 0.31, 0.45)
@@ -40,6 +40,8 @@ export function exteriorHardware(body, model, detailed, { paint, carbon, black, 
   const handle = new RoundedBoxGeometry([0.153, 0.126, 0.168, 0.151][model], 0.024, 0.025, 2, 0.011)
   const recess = new RoundedBoxGeometry(0.203, 0.043, 0.016, 2, 0.007)
   const glass = new T.MeshPhysicalMaterial({
+    ...surface('glass'),
+    normalScale: new T.Vector2(0.08, 0.08),
     color: 0xc4d8e6,
     metalness: 1,
     roughness: 0.047,
@@ -122,7 +124,7 @@ export function exteriorHardware(body, model, detailed, { paint, carbon, black, 
 }
 
 export function cockpitHardware(body, wheel, model, { black, dark, silver, carbon }) {
-  const belt = std([0x8c172c, 0x494c56, 0xc23a1c, 0x513070][model], 0.04, 0.88)
+  const belt = std([0x8c172c, 0x494c56, 0xc23a1c, 0x513070][model], 0.04, 0.88, 'fabric')
   mesh(
     body,
     new T.CylinderGeometry(0.047, 0.05, 0.23, 20),

@@ -1,4 +1,4 @@
-import { makeHand, leather, chronograph } from './hands'
+import { makeHand, chronograph } from './hands'
 import * as T from 'three'
 import { mesh, std, panel, tube, vec, batch, plate } from './geometry'
 import { decal } from '../world/textures'
@@ -25,15 +25,13 @@ export function driver(car, wheel, black, dark, paint) {
   const ivory = std(0xfaf5e9, 0.09, 0.49),
     red = std(0xdf1339, 0.1, 0.51),
     metal = std(0x9aa3b0, 0.85, 0.25)
-  const suede = std(0x171b23, 0, 0.81),
+  const suede = std(0x171b23, 0, 0.81, 'fabric'),
     pad = std(0x33394a, 0.07, 0.63)
   const blue = new T.MeshBasicMaterial({ color: 0x74d9ff })
   const body = car.body
-  const rimLeather = std(0x181920, 0.04, 0.57)
-  rimLeather.bumpMap = leather()
-  rimLeather.bumpScale = 0.0008
-  suede.bumpMap = leather()
-  suede.bumpScale = 0.00044
+  const rimLeather = std(0x181920, 0.04, 0.57, 'leather')
+  rimLeather.normalScale.setScalar(0.7)
+  suede.normalScale.setScalar(0.48)
   wheel.rotation.order = 'XYZ'
   wheel.rotation.x = 0.175
   const rim = Array.from({ length: 65 }, (_, i) => {

@@ -19,7 +19,8 @@ export function paintCar(car, { color, paint, livery = 1 }) {
   m.metalness = [0.69, 0.86, 0.76, 0.35][paint]
   m.iridescence = paint === 2 ? 1 : 0
   m.clearcoat = paint === 3 ? 0.18 : 1
-  m.map = paint === 3 ? surface('carbon').map : null
+  Object.assign(m, surface(paint === 3 ? 'carbon' : 'paint'))
+  m.normalScale.setScalar(paint === 3 ? 0.64 : 0.35)
   m.needsUpdate = true
 }
 export function makeCar(model, options, cheap = false) {
@@ -47,28 +48,11 @@ export function makeCar(model, options, cheap = false) {
     carbon = new T.MeshStandardMaterial({
       ...surface('carbon'),
       roughness: 0.5,
+      normalScale: new T.Vector2(0.7, 0.7),
       metalness: 0.56,
       side: T.DoubleSide,
     })
-  if (!cheap) {
-    const flakes = decal(
-      'flake',
-      (c, w, h) => {
-        const im = c.createImageData(w, h)
-        for (let i = 0; i < w * h; i++) {
-          im.data.set([128 + Math.random() * 52 - 26, 128 + Math.random() * 52 - 26, 255, 255], i * 4)
-        }
-        c.putImageData(im, 0, 0)
-      },
-      256,
-      256,
-    )
-    flakes.colorSpace = T.NoColorSpace
-    flakes.repeat.set(8, 6)
-    paint.normalMap = flakes
-    paint.normalScale.set(0.115, 0.115)
-  }
-  const glass = (car.glass = std(0x102039, 0.48, 0.085))
+  const glass = (car.glass = std(0x102039, 0.48, 0.085, 'glass'))
   glass.transparent = true
   glass.opacity = cheap ? 1 : 0.886
   glass.depthWrite = false

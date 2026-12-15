@@ -2,7 +2,7 @@ import { contours } from './navigation'
 import { needles, pineMaterial } from './grove'
 import * as T from 'three'
 import { route, bridge, tunnel, length, clamp, mix } from './track'
-import { decal, glow } from './textures'
+import { decal, glow, surface } from './textures'
 const { sin, cos, PI, abs, pow } = Math
 function seed(x, z) {
   const v = sin(127.1 * x + 311.7 * z) * 43758.5453
@@ -60,7 +60,18 @@ function terrain(root, n, m, sample, far = false) {
     }
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geo.computeVertexNormals()
-  const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, fog: !far })
+  const ground = surface('rock')
+  const uv = geo.attributes.uv
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 85, pos.getZ(i) / 85)
+  const mat = new T.MeshStandardMaterial({
+    normalMap: ground.normalMap,
+    roughnessMap: ground.roughnessMap,
+    normalScale: new T.Vector2(0.36, 0.36),
+    roughness: 0.98,
+    vertexColors: true,
+    side: T.DoubleSide,
+    fog: !far,
+  })
   const mesh = new T.Mesh(geo, mat)
   root.add(mesh)
   return mesh
@@ -164,31 +175,17 @@ export function landscape(root, rand) {
     return [x, y, z]
   })
   root.userData.topography = contours(hill)
-  const ripples = decal(
-    'ripples',
-    (c, w, h) => {
-      c.fillStyle = '#848484'
-      c.fillRect(0, 0, w, h)
-      for (let i = 0; i < 5300; i++) {
-        const x = Math.random() * w,
-          y = Math.random() * h
-        c.fillStyle = i % 2 ? '#ffffff66' : '#16161655'
-        c.fillRect(x, y, Math.random() * 31, 1.2)
-      }
-    },
-    512,
-    512,
-  )
-  ripples.colorSpace = T.NoColorSpace
-  ripples.repeat.set(78, 121)
+  const water = new T.PlaneGeometry(2910, 2910)
+  const uv = water.attributes.uv
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 78, uv.getY(i) * 121)
   const lake = new T.Mesh(
-    new T.PlaneGeometry(2910, 2910),
+    water,
     new T.MeshStandardMaterial({
       color: 0x386479,
       metalness: 0.57,
       roughness: 0.23,
-      bumpMap: ripples,
-      bumpScale: 0.093,
+      ...surface('water'),
+      normalScale: new T.Vector2(0.31, 0.31),
     }),
   )
   lake.rotation.x = -PI / 2
@@ -226,7 +223,7 @@ export function landscape(root, rand) {
     32 + rand() * 43,
   ])
   return function update(g, cam, fogColor) {
-    ripples.offset.set(g.elapsed * 0.014, g.elapsed * 0.009)
+    surface('water').normalMap.offset.set(g.elapsed * 0.014, g.elapsed * 0.009)
     const hazy = Math.max(g.fog, g.wet * 0.58)
     const haze = new T.Color(0xe0bfb4)
       .lerp(new T.Color(0x0e1936), g.night)

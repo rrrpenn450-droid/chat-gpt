@@ -1,11 +1,12 @@
 import { garageWeather } from './garageWeather'
 import { rainAmount, seasons } from '../world/seasons'
-import React, { useMemo, useRef, useLayoutEffect } from 'react'
+import React, { use, useMemo, useLayoutEffect } from 'react'
 import * as T from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useTexture } from '@react-three/drei'
 import { makeCar, paintCar } from '../cars/car'
 import { autos } from '../cars/specs'
+import { preloadSurfaces } from '../world/textures'
 import { reflectionMap } from '../world/env'
 export function dispose(root) {
   root.dashboard?.dispose()
@@ -24,6 +25,7 @@ function lights(scene) {
   scene.add(sun, rim, new T.HemisphereLight(0xfffaff, 0x8990aa, 1.52))
 }
 export function GarageScene({ id, config, rotation, weatherId }) {
+  use(preloadSurfaces())
   const { gl, scene, camera, size } = useThree(),
     img = useTexture('/fuji.webp').image
   const cars = useMemo(() => autos.map((a, i) => makeCar(i, config[i])), [])

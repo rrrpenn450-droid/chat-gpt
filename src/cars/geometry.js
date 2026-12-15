@@ -1,8 +1,21 @@
+import { surface } from '../world/textures'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 export const vec = (...a) => new T.Vector3(...a)
-export const std = (color, metalness = 0.3, roughness = 0.34) =>
-  new T.MeshStandardMaterial({ color, metalness, roughness, side: T.DoubleSide })
+export const std = (
+  color,
+  metalness = 0.3,
+  roughness = 0.34,
+  kind = metalness >= 0.55 ? 'metal' : 'detail',
+) =>
+  new T.MeshStandardMaterial({
+    ...surface(kind),
+    color,
+    metalness,
+    roughness,
+    normalScale: new T.Vector2(0.18, 0.18),
+    side: T.DoubleSide,
+  })
 export function mesh(parent, g, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   const o = new T.Mesh(g, m)
   o.position.set(x, y, z)

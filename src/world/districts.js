@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { length, position, sample } from './track'
-import { decal } from './textures'
+import { decal, surface, surfaceWithColor, surfaceDecal } from './textures'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // New structures use the same local track frames and instancing as the crash barriers.
@@ -8,9 +8,19 @@ export function districts(
   root,
   { box, add, plane, roof, cylinder, steel, wood, concrete, lantern, blue, pink, light, graphics },
 ) {
-  const bronze = new T.MeshStandardMaterial({ color: 0xac3925, roughness: 0.43, metalness: 0.47 })
-  const ivory = new T.MeshLambertMaterial({ color: 0xe9d9c2 })
-  const tile = new T.MeshStandardMaterial({ color: 0x252f41, roughness: 0.53, metalness: 0.32 })
+  const bronze = new T.MeshStandardMaterial({
+    ...surface('metal'),
+    color: 0xac3925,
+    roughness: 0.43,
+    metalness: 0.47,
+  })
+  const ivory = new T.MeshStandardMaterial({ ...surface('concrete'), color: 0xe9d9c2 })
+  const tile = new T.MeshStandardMaterial({
+    ...surface('detail'),
+    color: 0x252f41,
+    roughness: 0.53,
+    metalness: 0.32,
+  })
   const far = length * 0.751,
     near = length * 0.668
   const wireSections = []
@@ -198,21 +208,27 @@ export function districts(
   )
   for (let i = 0; i < 6; i++) {
     const cloth = new T.MeshStandardMaterial({
-      map: decal(
-        'aerostat' + (i % 3),
-        (c, w, h) => {
-          c.fillStyle = ['#e64432', '#2c668b', '#eeac4f'][i % 3]
-          c.fillRect(0, 0, w, h)
-          c.fillStyle = '#f8eaca'
-          for (let j = 0; j < 12; j++) c.fillRect((j * w) / 12, 0, w / 26, h)
-          c.fillStyle = '#172435'
-          c.fillRect(0, h * 0.31, w, 59)
-          c.fillStyle = '#fff'
-          c.font = 'italic 900 39px sans-serif'
-          for (let j = 0; j < 4; j++) c.fillText('FUJI  //  RUSH', (j * w) / 4 + 9, h * 0.31 + 44, 228)
-        },
-        1024,
-        384,
+      roughness: 0.83,
+      normalScale: new T.Vector2(0.35, 0.35),
+      ...surfaceWithColor(
+        'fabric',
+        surfaceDecal(
+          'aerostat' + (i % 3),
+          (c, w, h) => {
+            c.fillStyle = ['#e64432', '#2c668b', '#eeac4f'][i % 3]
+            c.fillRect(0, 0, w, h)
+            c.fillStyle = '#f8eaca'
+            for (let j = 0; j < 12; j++) c.fillRect((j * w) / 12, 0, w / 26, h)
+            c.fillStyle = '#172435'
+            c.fillRect(0, h * 0.31, w, 59)
+            c.fillStyle = '#fff'
+            c.font = 'italic 900 39px sans-serif'
+            for (let j = 0; j < 4; j++)
+              c.fillText('FUJI  //  RUSH', (j * w) / 4 + 9, h * 0.31 + 44, 228)
+          },
+          1024,
+          384,
+        ),
       ),
     })
     const s = [436, 480, 1710, 1638, 2542, 756][i],

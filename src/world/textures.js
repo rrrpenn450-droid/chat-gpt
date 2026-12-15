@@ -29,100 +29,77 @@ export function glow() {
     128,
   )
 }
-export function surface(kind) {
-  if (cache[kind]) return cache[kind]
-  const N = kind === 'road' ? 1024 : 512,
-    R = Math.random
-  const base = {
-    road: [66, 69, 76],
-    wood: [173, 46, 23],
-    carbon: [32, 34, 40],
-    rock: [78, 75, 79],
-    concrete: [140, 143, 147],
-    gravel: [126, 112, 101],
-    curb: [204, 34, 42],
-  }[kind]
-  const noise = new Float32Array(N * N)
-  for (let n = 4; n <= N; n *= 2) {
-    let grid = Float32Array.from({ length: n * n }, () => R() - 0.5)
-    for (let y = 0; y < N; y++)
-      for (let x = 0; x < N; x++) {
-        const u = (x * n) / N,
-          v = (y * n) / N,
-          i = Math.floor(u),
-          j = Math.floor(v),
-          a = u - i,
-          b = v - j
-        const get = (x, y) => grid[(y % n) * n + (x % n)]
-        noise[y * N + x] +=
-          ((get(i, j) * (1 - a) + get(i + 1, j) * a) * (1 - b) +
-            (get(i, j + 1) * (1 - a) + get(i + 1, j + 1) * a) * b) *
-          Math.pow(4 / n, 0.48)
-      }
+// Draw the decal at its original logical size, preserving paint and lettering at 2K.
+export function surfaceDecal(name, draw, width, height) {
+  const scale = 2048 / Math.max(width, height)
+  return decal(
+    name,
+    (ctx) => {
+      ctx.scale(scale, scale)
+      draw(ctx, width, height)
+    },
+    Math.round(width * scale),
+    Math.round(height * scale),
+  )
+}
+
+const loader = new T.TextureLoader()
+const surfaces = new Map()
+const carSurfaces = [
+  'paint',
+  'carbon',
+  'metal',
+  'detail',
+  'rubber',
+  'leather',
+  'fabric',
+  'skin',
+  'glass',
+]
+const worldSurfaces = ['road', 'wood', 'rock', 'concrete', 'gravel', 'curb', 'bark', 'leaf', 'water']
+const batches = new Map()
+
+function requestSurface(kind) {
+  if (surfaces.has(kind)) return surfaces.get(kind)
+  const textures = {}
+  const ready = Promise.all(
+    Object.entries({ map: 'color', normalMap: 'normal', roughnessMap: 'rough' }).map(
+      ([slot, suffix]) =>
+        new Promise((resolve, reject) => {
+          const key = `pbr/${kind}-${suffix}.webp`
+          const texture = loader.load(
+            globalThis.__fujiPbr?.[key] || '/' + key,
+            resolve,
+            undefined,
+            reject,
+          )
+          texture.colorSpace = slot === 'map' ? T.SRGBColorSpace : T.NoColorSpace
+          texture.wrapS = texture.wrapT = T.RepeatWrapping
+          texture.anisotropy = 4
+          textures[slot] = texture
+        }),
+    ),
+  )
+  // React reads this promise during scene load. Callers using a map directly
+  // can still access the textures before the images have finished decoding.
+  const entry = { textures, ready }
+  surfaces.set(kind, entry)
+  return entry
+}
+
+export function preloadSurfaces(race = false) {
+  if (!batches.has(race)) {
+    const kinds = race ? [...carSurfaces, ...worldSurfaces] : carSurfaces
+    batches.set(race, Promise.all(kinds.map((kind) => requestSurface(kind).ready)))
   }
-  const map = canvas(N, N, (c) => {
-    const data = c.createImageData(N, N)
-    for (let i = 0; i < N * N; i++) {
-      let x = i % N,
-        y = (i / N) | 0,
-        k = noise[i],
-        q = (R() - 0.5) * (kind === 'road' ? 60 : 32) + k * (kind === 'rock' ? 107 : 36)
-      if (kind === 'carbon') q = (((x >> 3) + (y >> 3)) % 2 ? x % 8 : y % 8) * 4 - 16
-      if (kind === 'wood') q += Math.sin(x * 0.5 + k * 8) * 14
-      if (kind === 'road') q -= Math.max(0, 1 - Math.abs(Math.abs(x - N / 2) - 104) / 33) * 16
-      for (let j = 0; j < 3; j++)
-        data.data[4 * i + j] = (kind === 'curb' && y > N / 2 ? 230 : base[j]) + q
-      data.data[4 * i + 3] = 255
-    }
-    c.putImageData(data, 0, 0)
-    if (kind === 'road') {
-      c.fillStyle = '#fffae7ce'
-      for (const x of [30, N - 40, N / 2 - 5]) c.fillRect(x, 0, 10, x === 507 ? 423 : N)
-      for (let i = 0; i < 30000; i++) {
-        c.fillStyle = '#34323370'
-        c.fillRect(R() * N, R() * N, R() * 4, R() * 3)
-      }
-      for (let i = 0; i < 12; i++) {
-        let x = R() * N
-        c.strokeStyle = '#10121543'
-        c.lineWidth = 7 + R() * 11
-        c.beginPath()
-        c.moveTo(x, 0)
-        c.quadraticCurveTo(x + 65, N * 0.5, x, N)
-        c.stroke()
-      }
-    }
-    if (kind === 'concrete')
-      for (let i = 0; i < 50; i++) {
-        c.fillStyle = '#211d192b'
-        c.fillRect(R() * N, R() * N, R() * 200, R() * 5)
-      }
-  })
-  const dataMap = (fn) =>
-    canvas(
-      N,
-      N,
-      (c) => {
-        let im = c.createImageData(N, N)
-        for (let i = 0; i < N * N; i++) im.data.set([...fn(i), 255], 4 * i)
-        c.putImageData(im, 0, 0)
-      },
-      false,
-    )
-  const normalMap = dataMap((i) => {
-    let amp = kind === 'rock' ? 410 : 102
-    return [
-      128 + amp * (noise[i] - noise[(i + 1) % noise.length]) + 18 * (R() - 0.5),
-      128 + amp * (noise[i] - noise[(i + N) % noise.length]) + 18 * (R() - 0.5),
-      249,
-    ]
-  })
-  const roughnessMap = dataMap((i) => {
-    let v =
-      kind === 'road'
-        ? Math.min(255, Math.max(26, 140 + noise[i] * 370 + R() * 30))
-        : 193 + noise[i] * 63
-    return [v, v, v]
-  })
-  return (cache[kind] = { map, normalMap, roughnessMap })
+  return batches.get(race)
+}
+
+export function surface(kind) {
+  return requestSurface(kind).textures
+}
+
+export function surfaceWithColor(kind, map) {
+  // The cutout/graphics map supplies base color and opacity for this material.
+  return { ...surface(kind), map }
 }

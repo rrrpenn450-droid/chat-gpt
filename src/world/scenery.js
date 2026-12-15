@@ -4,10 +4,10 @@ import * as T from 'three'
 import { sample, position, length, curb, tunnel, bridge, ramp, coneSites } from './track'
 import { landscape } from './landscape'
 import { grove, pineMaterial } from './grove'
-import { surface, decal } from './textures'
+import { surface, surfaceWithColor, decal } from './textures'
 const { PI } = Math
 const paint = (color, map, roughness = 0.85) =>
-  new T.MeshStandardMaterial({ color, ...(map ? surface(map) : {}), roughness, side: T.DoubleSide })
+  new T.MeshStandardMaterial({ color, ...surface(map || 'detail'), roughness, side: T.DoubleSide })
 const unlit = (color) => new T.MeshBasicMaterial({ color, side: T.DoubleSide })
 function strip(root, mat, from, to, n, edge, repeat = 10) {
   const points = [],
@@ -74,13 +74,20 @@ export function makeWorld(tree) {
     blue = unlit(new T.Color(0.029, 1.52, 3)),
     light = unlit(new T.Color(2.4, 1.8, 1.5)),
     lantern = unlit(new T.Color(2.4, 1.08, 0.28))
-  const steel = paint(0x353942),
-    wood = paint(0xffffff, 'wood'),
+  const steel = paint(0x353942, 'metal', 0.52)
+  steel.metalness = 0.65
+  const wood = paint(0xffffff, 'wood'),
     leaf = pineMaterial(),
-    bark = paint(0x3e3131),
+    bark = paint(0x3e3131, 'bark'),
     grass = paint(0x51583f, 'rock')
   const trees = grove(tree)
-  const sakura = new T.MeshLambertMaterial({ map: tree, side: T.DoubleSide, alphaTest: 0.49 })
+  const sakura = new T.MeshStandardMaterial({
+    ...surfaceWithColor('leaf', tree),
+    roughness: 0.88,
+    normalScale: new T.Vector2(0.3, 0.3),
+    side: T.DoubleSide,
+    alphaTest: 0.49,
+  })
   const banner = graphics('///  FUJI RUSH', 'white', '#e91043'),
     chevron = graphics('❯❯❯', '#f6f2de', '#201c27', 512),
     check = graphics('FUJI   //   RUSH', '#ffffff', '#151727')

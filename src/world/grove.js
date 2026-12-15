@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { decal } from './textures'
+import { surface, surfaceWithColor, surfaceDecal } from './textures'
 const up = new T.Vector3(0, 1, 0)
 const branch = (a, b, r1, r2) => {
   const d = b.clone().sub(a)
@@ -9,23 +9,27 @@ const branch = (a, b, r1, r2) => {
   return g.translate(...a.clone().lerp(b, 0.5).toArray())
 }
 export function grove(tree) {
-  const bark = new T.MeshLambertMaterial({ color: 0x49332d })
-  const flowers = decal(
+  const bark = new T.MeshStandardMaterial({ ...surface('bark'), color: 0x49332d, roughness: 0.92 })
+  const flowers = surfaceDecal(
     'petalClusters',
     (ctx, w, h) => {
       const t = tree.image
       ctx.drawImage(t, t.width * 0.205, t.height * 0.065, t.width * 0.6, t.height * 0.308, 0, 0, w, h)
-      const im = ctx.getImageData(0, 0, w, h)
-      for (let j = 0; j < h; j++)
-        for (let i = 0; i < w; i++) {
-          const x = (i / w) * 2 - 1,
-            y = (j / h) * 2 - 1,
-            k = (j * w + i) * 4
+      const width = ctx.canvas.width,
+        height = ctx.canvas.height
+      const im = ctx.getImageData(0, 0, width, height)
+      for (let j = 0; j < height; j++)
+        for (let i = 0; i < width; i++) {
+          const x = (i / width) * 2 - 1,
+            y = (j / height) * 2 - 1,
+            u = (i * w) / width,
+            v = (j * h) / height,
+            k = (j * width + i) * 4
           const n =
-            0.105 * Math.sin(i * 0.27) * Math.cos(j * 0.24) +
-            0.04 * Math.sin(i * 1.336 + j * 0.72) +
-            0.13 * Math.sin(i * 0.074 + j * 0.077)
-          const r = Math.sqrt(x * x + y * y)
+            0.105 * Math.sin(u * 0.27) * Math.cos(v * 0.24) +
+            0.04 * Math.sin(u * 1.336 + v * 0.72) +
+            0.13 * Math.sin(u * 0.074 + v * 0.077)
+          const r = Math.hypot(x, y)
           im.data[k + 3] *= Math.min(1, Math.max(0, Math.min(0.95 - r, 0.78 + n - r) * 17))
         }
       ctx.putImageData(im, 0, 0)
@@ -33,8 +37,10 @@ export function grove(tree) {
     384,
     256,
   )
-  const blossom = new T.MeshLambertMaterial({
-    map: flowers,
+  const blossom = new T.MeshStandardMaterial({
+    ...surfaceWithColor('leaf', flowers),
+    roughness: 0.82,
+    normalScale: new T.Vector2(0.24, 0.24),
     alphaTest: 0.39,
     side: T.DoubleSide,
     emissive: 0x260d14,
@@ -86,7 +92,7 @@ export function needles(layers) {
 }
 
 export function pineMaterial() {
-  const map = decal(
+  const map = surfaceDecal(
     'spruce',
     (ctx, w, h) => {
       let state = 615
@@ -126,5 +132,12 @@ export function pineMaterial() {
     384,
     704,
   )
-  return new T.MeshLambertMaterial({ map, color: 0x426253, alphaTest: 0.29, side: T.DoubleSide })
+  return new T.MeshStandardMaterial({
+    ...surfaceWithColor('leaf', map),
+    roughness: 0.88,
+    normalScale: new T.Vector2(0.3, 0.3),
+    color: 0x426253,
+    alphaTest: 0.29,
+    side: T.DoubleSide,
+  })
 }

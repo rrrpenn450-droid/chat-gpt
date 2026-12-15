@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js'
 import { mesh, std } from './geometry'
-import { decal } from '../world/textures'
+import { decal, surface } from '../world/textures'
 
 // Sculpt one continuous hand in millimetres around a 38 mm steering rim.
 // Each joint has a radius. A soft union blends webbing into the palm while
@@ -138,31 +138,6 @@ function sculpt() {
   grid.material.dispose()
   return geo
 }
-export function leather() {
-  return decal(
-    'pebbleGrain',
-    (ctx, w, h) => {
-      ctx.fillStyle = '#8c8c8c'
-      ctx.fillRect(0, 0, w, h)
-      for (let i = 0; i < 16000; i++) {
-        ctx.fillStyle = i % 2 ? '#ffffff66' : '#00000066'
-        ctx.fillRect(Math.random() * w, Math.random() * h, 1.3, 1.8)
-      }
-      for (let i = 0; i < 105; i++) {
-        const x = Math.random() * w,
-          y = Math.random() * h
-        ctx.strokeStyle = '#17171754'
-        ctx.lineWidth = 0.72
-        ctx.beginPath()
-        ctx.moveTo(x, y)
-        ctx.quadraticCurveTo(x + 7, y - 4, x + 14, y + Math.random() * 8 - 4)
-        ctx.stroke()
-      }
-    },
-    256,
-    256,
-  )
-}
 export function makeHand(parent, side) {
   template ??= sculpt()
   const group = new T.Group()
@@ -171,8 +146,8 @@ export function makeHand(parent, side) {
   const skin = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.54,
-    bumpMap: leather(),
-    bumpScale: 0.00028,
+    ...surface('skin'),
+    normalScale: new T.Vector2(0.32, 0.32),
     emissive: 0x240e08,
   })
   const hand = mesh(group, template, skin)
